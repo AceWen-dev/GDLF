@@ -35,7 +35,7 @@ class EvalCommandTests(unittest.TestCase):
                     "seed": 1,
                     "epochs": 1,
                     "project": "smoke",
-                    "experiment": "smoke",
+                    "experiment": "baseline",
                     "log_every": 0,
                     "data": {"n_train": 32, "n_val": 16, "batch_size": 8},
                     "model": {"hidden": 8},
@@ -72,12 +72,14 @@ class EvalCommandTests(unittest.TestCase):
             self.assertEqual(code, 0, output.getvalue())
 
             manifests = sorted(
-                (root / "runs" / "smoke" / "smoke-eval").glob("*/manifest.json")
+                (root / "runs" / "smoke" / "baseline-eval").glob("*/manifest.json")
             )
             self.assertEqual(len(manifests), 1)
             eval_manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
             self.assertEqual(eval_manifest["parent_run_id"], run.run_id)
             self.assertIn("torch", eval_manifest["env"])
+            # eval runs inherit the training experiment's registry id
+            self.assertEqual(eval_manifest["tags"]["experiment_id"], "1")
 
             records = sorted((manifests[0].parent / "evals").glob("*.json"))
             self.assertEqual(len(records), 1)

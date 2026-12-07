@@ -137,6 +137,9 @@ examples/toy/output/
 - The manifest `env` records the interpreter/platform, adapter-declared
   dependency versions (torch/cuda via `Runner(env_extra=...)`), and a sha256
   fingerprint of uncommitted git changes — two `-dirty` runs can be compared.
+- Experiments carry append-only numeric ids in `input/experiments.yaml`;
+  `experiments.py resolve 3` turns the owner's "experiment 3" into the full
+  name, and runs record the id as a tag.
 - Every checkpoint save maintains `checkpoints/digests.json`, so
   "which weights produced this number" is `digests.py --find <prefix>`, not a
   re-hash of the store.
@@ -467,3 +470,4 @@ Markdown; there is no web UI.
 - `docs/adr/0010-output-provenance-classes.md` — output organized by provenance; INDEX.md as the generated front door.
 - `docs/adr/0011-owner-approved-registries.md` — candidates and claims require the owner's recorded approval.
 - `docs/adr/0012-close-provenance-gaps.md` — parent links, dependency env facts, dirty fingerprints, predictions, cards, digest lookup.
+- `docs/adr/0013-experiment-ids.md` — append-only numeric experiment ids ("experiment 3").

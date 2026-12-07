@@ -20,6 +20,7 @@ ensure_core()
 
 from dlef.config import load_config  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
+from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
 
 
 def _paths() -> list[Path]:
@@ -51,6 +52,14 @@ def list_configs(check: bool) -> int:
         print("no configs found")
         return 0
 
+    registry = ExperimentRegistry()
+    try:
+        entries = registry.load()
+        registry_error = ""
+    except ExperimentError as exc:
+        entries = []
+        registry_error = str(exc)
+
     rows = []
     failed = False
     for path in paths:
@@ -64,8 +73,17 @@ def list_configs(check: bool) -> int:
                     f"experiment field {schema.experiment!r} does not match "
                     f"directory {expected!r}"
                 )
+            entry = next(
+                (item for item in entries if item.name == schema.experiment), None
+            )
+            if check and entry is None:
+                raise ValueError(
+                    f"experiment {schema.experiment!r} has no id; register it with "
+                    f"`python core/tools/experiments.py add {schema.experiment}`"
+                )
             rows.append(
                 (
+                    f"#{entry.id}" if entry else "-",
                     str(relative),
                     schema.experiment,
                     schema.data.name,
@@ -77,9 +95,22 @@ def list_configs(check: bool) -> int:
             )
         except Exception as exc:  # noqa: BLE001 - show the bad config, keep scanning
             failed = True
-            rows.append((str(relative), "INVALID", str(exc), "", "", "", ""))
+            rows.append(("-", str(relative), "INVALID", str(exc), "", "", "", ""))
 
-    headers = ("config", "experiment", "data", "version", "model", "loss", "benchmark")
+    if check and registry_error:
+        failed = True
+        print(f"registry: {registry_error}", file=sys.stderr)
+
+    headers = (
+        "id",
+        "config",
+        "experiment",
+        "data",
+        "version",
+        "model",
+        "loss",
+        "benchmark",
+    )
     print("| " + " | ".join(headers) + " |")
     print("|" + "|".join(["---"] * len(headers)) + "|")
     for row in rows:

@@ -28,6 +28,11 @@ ensure_core()
 
 from dlef.config import ConfigError, resolve_config  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
+from core.experiments import (  # noqa: E402
+    DEFAULT_PATH,
+    ExperimentError,
+    ExperimentRegistry,
+)
 
 
 def _set_dotted(payload: dict[str, Any], key: str, value: Any) -> None:
@@ -60,6 +65,11 @@ def main() -> int:
     )
     parser.add_argument("--out", default=None)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument(
+        "--registry",
+        default=str(DEFAULT_PATH),
+        help="experiment registry file (default input/experiments.yaml)",
+    )
     args = parser.parse_args()
 
     name = args.name.strip()
@@ -97,6 +107,26 @@ def main() -> int:
     except (ConfigError, ValueError) as exc:
         print(f"invalid config: {exc}", file=sys.stderr)
         return 1
+
+    # Every experiment carries a numeric id; allocate one on first use.
+    registry = ExperimentRegistry(args.registry)
+    try:
+        entry = registry.by_name(experiment)
+        if entry is None:
+            entry = registry.add(experiment)
+            print(f"experiment registered: #{entry.id} {entry.name}")
+        elif entry.status != "active":
+            print(
+                f"experiment {experiment!r} is {entry.status} (#{entry.id}); "
+                "start a new experiment instead",
+                file=sys.stderr,
+            )
+            return 2
+        else:
+            print(f"experiment: #{entry.id} {entry.name}")
+    except ExperimentError as exc:
+        print(f"cannot register experiment: {exc}", file=sys.stderr)
+        return 2
 
     out = (
         Path(args.out)

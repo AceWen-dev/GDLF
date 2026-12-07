@@ -1,0 +1,16 @@
+# Experiment registry — append-only.
+#
+# Every experiment gets a short numeric id so the owner can say "experiment 3"
+# and an agent can resolve it without the full name. Rules:
+#   - ids are allocated once (max + 1); never reused, never renumbered;
+#   - a name appears exactly once; archiving changes status, it does not delete;
+#   - new experiments: `make new-experiment` or `core/tools/experiments.py add`;
+#   - runs carry the id as the `experiment_id` manifest tag.
+#
+# Look up: python core/tools/experiments.py resolve 3
+experiments:
+  - id: 1
+    name: baseline
+    status: active
+    created: "2026-12-07"
+    note: "template baseline / smoke experiment"

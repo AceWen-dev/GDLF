@@ -243,6 +243,10 @@ Rules:
 - One config file per **experiment variant** under
   `input/configs/experiments/<experiment>/<variant>.yaml`; do not create a config per
   run or per seed. Seeds are run dimensions, not config files.
+- Every experiment has an append-only numeric id in `input/experiments.yaml`
+  (`make new-experiment` allocates it). Ids are never reused or renumbered;
+  archive with `status: archived`. `experiments.py resolve 3` maps "experiment
+  3" to its full name; runs record the id as the `experiment_id` tag.
 - Do not mutate `input/configs/base.yaml` for every experiment; create a variant.
 - Sweeps describe a parameter space; generated per-trial configs live under
   `output/sweeps/<sweep_id>/configs/`, not in the repo.
@@ -587,6 +591,7 @@ A project task is done when:
 - `docs/adr/0010-output-provenance-classes.md` — why output is organized by provenance (recorded / judged / rendered / scratch) with a generated INDEX as the front door.
 - `docs/adr/0011-owner-approved-registries.md` — why candidates and claims require the owner's recorded approval.
 - `docs/adr/0012-close-provenance-gaps.md` — eval parent links, env dependency facts, dirty-tree fingerprints, predictions, weights/dataset card enforcement, digest lookup.
+- `docs/adr/0013-experiment-ids.md` — append-only numeric experiment ids for short human/agent references.
 - `examples/torch_regression/` — a complete torch + sweep example.
 
 If a requirement is genuinely ambiguous, ask the human once, then follow the

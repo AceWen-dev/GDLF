@@ -67,6 +67,7 @@ input/                    # layer 1: immutable inputs
   benchmarks/             # one frozen JSON per benchmark
   datasets/               # dataset cards: version, manifest hash, split counts
   weights/                # provenance cards for warm-start weight files
+  experiments.yaml        # append-only experiment ids (#1, #2, ...)
   README.md
 
 core/                     # layer 2: project source
@@ -304,6 +305,8 @@ python core/tools/runs.py                    # experiment summary
 python core/tools/runs.py --experiment <name>
 python core/tools/run_info.py --run <run_id>
 python core/tools/digests.py --find <sha256-prefix>   # digest -> run/weights/evals
+python core/tools/experiments.py            # experiment ids (#1, #2, ...)
+python core/tools/experiments.py resolve 3  # "experiment 3" -> full name
 python core/tools/candidates.py              # the shortlist
 python core/tools/configs.py list
 python core/commands/sweep.py --config input/configs/base.yaml
@@ -317,7 +320,7 @@ make index                                  # regenerate output/INDEX.md
 tensorboard --logdir output/runs --port 6006
 ```
 
-Or `make train`, `make runs`, `make runs-all`, `make configs`, `make index`,
+Or `make train`, `make runs`, `make runs-all`, `make configs`, `make experiments`, `make index`,
 `make new-experiment`, `make new-benchmark`, `make sweep`, `make report`,
 `make gc-dry`, `make audit`, `make check`, `make status`, `make handoff`,
 `make test`, `make doctor`.
@@ -356,6 +359,19 @@ input/configs/
 See [`input/configs/README.md`](input/configs/README.md). Use `core/tools/configs.py list` to
 validate the catalog and `core/tools/runs.py` to see which config produced each
 run. Seeds and sweep trials are runs, not extra config files.
+
+Experiments are numbered in `input/experiments.yaml` (append-only): the owner
+can say "experiment 3" instead of the full name.
+
+```bash
+python core/tools/experiments.py            # #id | name | status | runs
+python core/tools/experiments.py resolve 3  # -> full experiment name
+python core/tools/runs.py --id 3            # that experiment's runs
+```
+
+`make new-experiment` allocates the next id. Ids are never reused or
+renumbered; `make check` fails when a config points at an unregistered (or
+archived) experiment.
 
 Training knobs are in two places:
 

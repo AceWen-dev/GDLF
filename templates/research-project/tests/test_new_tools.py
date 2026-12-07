@@ -39,24 +39,29 @@ class NewExperimentTests(unittest.TestCase):
     def test_creates_valid_variant(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "demo.yaml"
+            registry = Path(tmp) / "experiments.yaml"
             code, output = run_main(
                 new_experiment,
                 [
                     "--name",
                     "demo",
                     "--experiment",
-                    "baseline",
+                    "demo-exp",
                     "--out",
                     str(out),
+                    "--registry",
+                    str(registry),
                     "--set",
                     "optim.lr=0.005",
                 ],
             )
             self.assertEqual(code, 0)
             self.assertIn(str(out), output)
+            self.assertIn("#1 demo-exp", output)
             config = load_config(out, ProjectConfig)
-            self.assertEqual(config.schema.experiment, "baseline")
+            self.assertEqual(config.schema.experiment, "demo-exp")
             self.assertEqual(config.schema.optim.lr, 0.005)
+            self.assertIn("demo-exp", registry.read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(TORCH_AVAILABLE, "torch is not installed")

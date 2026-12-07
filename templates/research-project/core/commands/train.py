@@ -20,6 +20,7 @@ from dlef.eval import EvalSpec  # noqa: E402
 from dlef.seed import seed_everything  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
 from core.data import make_loaders  # noqa: E402
+from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
 from core.runtime import (  # noqa: E402
     build_policy,
     build_runner,
@@ -28,6 +29,30 @@ from core.runtime import (  # noqa: E402
     write_trial_result,
 )
 from core.task import build_task  # noqa: E402
+
+
+def _experiment_tags(name: str, tags: dict[str, str]) -> dict[str, str]:
+    """Attach the registry id so every run carries its experiment number.
+
+    Ad-hoc experiments are allowed to run without an id, but they warn: the
+    official path is `make new-experiment` / `experiments.py add`.
+    """
+
+    if "experiment_id" in tags:
+        return tags
+    try:
+        entry = ExperimentRegistry().by_name(name)
+    except ExperimentError as exc:
+        print(f"warning: {exc}", file=sys.stderr)
+        return tags
+    if entry is None:
+        print(
+            f"warning: experiment {name!r} has no id; register it with\n"
+            f"  python core/tools/experiments.py add {name}",
+            file=sys.stderr,
+        )
+        return tags
+    return {**tags, "experiment_id": str(entry.id)}
 
 
 def _parse_tags(items: list[str]) -> dict[str, str]: #以下划线开头的表示内置函数只能被内部调用，函数作用是把命令行的参数转化为标准字典
@@ -87,7 +112,7 @@ def main() -> int:
         train_loader,
         val_loader,
         config,
-        tags=_parse_tags(args.tag),
+        tags=_experiment_tags(config.schema.experiment, _parse_tags(args.tag)),
     ) #训练的核心代码
     if run is None:
         print(f"rank {getattr(policy, '_rank', 0)}: training complete (non-main)")#getattr获得对象属性policy._rank

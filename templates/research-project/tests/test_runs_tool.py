@@ -95,6 +95,20 @@ class RunsToolTests(unittest.TestCase):
         self.assertEqual(payload["total"], 3)
         self.assertEqual(payload["shown"], 1)
 
+    def test_experiment_id_column_and_filter(self) -> None:
+        payload = self._call("--json")
+        rows = {row["experiment"]: row for row in payload["rows"]}
+        self.assertEqual(rows["baseline"]["id"], "#1")  # template registry
+        self.assertEqual(rows["ablation"]["id"], "-")
+
+        payload = self._call("--id", "1", "--json")
+        self.assertEqual(payload["view"], "summary")
+        self.assertEqual(payload["total"], 1)
+        self.assertEqual(payload["rows"][0]["experiment"], "baseline")
+
+        payload = self._call("--all", "--json")
+        self.assertTrue(all("id" in row for row in payload["rows"]))
+
 
 if __name__ == "__main__":
     unittest.main()

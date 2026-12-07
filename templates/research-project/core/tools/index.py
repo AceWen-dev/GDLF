@@ -34,8 +34,24 @@ from dlef.candidates import CandidateStore  # noqa: E402
 from dlef.claim import ClaimStore  # noqa: E402
 from dlef.report import format_candidate_report  # noqa: E402
 from dlef.run import Run, RunStore  # noqa: E402
+from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
 
 _DEFAULT_OUTPUT = Path(os.environ.get("DLEF_OUTPUT_ROOT", str(ROOT / "output")))
+
+
+def _experiment_ids() -> dict[str, int]:
+    try:
+        return {entry.name: entry.id for entry in ExperimentRegistry().load()}
+    except ExperimentError:
+        return {}
+
+
+def _experiment_id(run: Run, ids: dict[str, int]) -> str:
+    tag = run.manifest.tags.get("experiment_id")
+    if tag:
+        return str(tag)
+    value = ids.get(run.manifest.experiment)
+    return str(value) if value is not None else ""
 
 
 def _clip(value: object, width: int) -> str:
@@ -107,7 +123,9 @@ def _latest_val(run: Run, metric_key: str) -> float | None:
         return None
 
 
-def _experiments_section(runs: list[Run], args: argparse.Namespace) -> str:
+def _experiments_section(
+    runs: list[Run], args: argparse.Namespace, ids: dict[str, int]
+) -> str:
     """Per-experiment rows straight from the latest val records.
 
     The front door must work right after training, before any eval run
@@ -137,8 +155,10 @@ def _experiments_section(runs: list[Run], args: argparse.Namespace) -> str:
         best_value = (
             min(values) if args.metric_mode == "min" and values else (max(values) if values else None)
         )
+        exp_id = _experiment_id(latest, ids)
         rows.append(
             {
+                "id": f"#{exp_id}" if exp_id else "-",
                 "experiment": experiment,
                 "runs": len(items),
                 "latest": runs_tool._timestamp(runs_tool._started(latest)),
@@ -149,6 +169,7 @@ def _experiments_section(runs: list[Run], args: argparse.Namespace) -> str:
             }
         )
     headers = [
+        "id",
         "experiment",
         "runs",
         "latest",
@@ -160,15 +181,19 @@ def _experiments_section(runs: list[Run], args: argparse.Namespace) -> str:
     return _md_table(headers, rows)
 
 
-def _recent_section(runs: list[Run], args: argparse.Namespace) -> str:
+def _recent_section(
+    runs: list[Run], args: argparse.Namespace, ids: dict[str, int]
+) -> str:
     if not runs:
         return "(no runs)"
     ordered = sorted(runs, key=lambda run: runs_tool._started(run), reverse=True)
     rows = []
     for run in ordered[: args.recent]:
+        exp_id = _experiment_id(run, ids)
         rows.append(
             {
                 "run_id": run.run_id,
+                "id": f"#{exp_id}" if exp_id else "-",
                 "experiment": run.manifest.experiment,
                 "seed": run.manifest.seed,
                 "status": run.manifest.status,
@@ -178,7 +203,15 @@ def _recent_section(runs: list[Run], args: argparse.Namespace) -> str:
                 ),
             }
         )
-    headers = ["run_id", "experiment", "seed", "status", "started", f"val {args.metric_key}"]
+    headers = [
+        "run_id",
+        "id",
+        "experiment",
+        "seed",
+        "status",
+        "started",
+        f"val {args.metric_key}",
+    ]
     return _md_table(headers, rows)
 
 
@@ -214,6 +247,7 @@ def _claims_section(claims: list[Any], evals_by_id: dict[str, Any]) -> str:
 def _build_index(args: argparse.Namespace) -> str:
     run_store = RunStore(Path(args.runs))
     runs = run_store.iter_runs()
+    ids = _experiment_ids()
 
     candidates = (
         CandidateStore(Path(args.candidates)).list()
@@ -236,8 +270,8 @@ def _build_index(args: argparse.Namespace) -> str:
         f"{datetime.now().strftime('%Y-%m-%d %H:%M')}; this file is a "
         "rebuildable view — do not edit, regenerate.",
         "## Funnel\n\n" + _funnel_section(runs, candidates, claims),
-        "## Experiments\n\n" + _experiments_section(runs, args),
-        "## Recent runs\n\n" + _recent_section(runs, args),
+        "## Experiments\n\n" + _experiments_section(runs, args, ids),
+        "## Recent runs\n\n" + _recent_section(runs, args, ids),
         "## Shortlist\n\n" + format_candidate_report(candidates, runs_by_id),
         "## Claims\n\n" + _claims_section(claims, evals_by_id),
         "## Where to look\n\n"

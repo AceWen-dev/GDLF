@@ -244,7 +244,8 @@ If you rename `core`, update:
 | optimizer / scheduler | `core/optimizers/<name>.py`, `core/schedulers/<name>.py` | matching `build.py` + config |
 | metric | `core/metrics/<name>.py` | `metrics/build.py` + `metrics` list |
 | benchmark manifest | `input/benchmarks/` | create via `core/tools/benchmark.py` |
-| experiment config | `input/configs/experiments/<experiment>/<variant>.yaml` | `core/tools/configs.py list --check` |
+| experiment config | `input/configs/experiments/<experiment>/<variant>.yaml` | `core/tools/configs.py list --check`; the experiment must be registered |
+| experiment registry | `input/experiments.yaml` | append-only ids; `core/tools/experiments.py add` / `backfill` |
 | generic maintenance utility (provided by template) | `core/tools/` | keep generic; do not dump project scripts |
 | test | `tests/test_*.py` | run `python -m unittest discover -s tests` |
 | candidate | `output/candidates/` | `core/tools/candidates.py`, `CandidateStore`; **owner approval required** |
@@ -319,6 +320,7 @@ make inspect RUN=<run_id>
 make runs
 make runs-all
 make configs
+make experiments
 make new-experiment NAME=<variant> EXPERIMENT=<group>
 make new-benchmark NAME=<benchmark>
 make sweep
@@ -543,12 +545,39 @@ Use the IDs consistently:
 
 ```text
 project      research line / repo
-experiment   one question or comparison group
+experiment   one question or comparison group; carries a registry id (#3)
 run          one resolved config × one seed
 eval         one checkpoint × one eval spec × one split
 candidate    one shortlisted run set worth studying
 claim        one reported number/table/figure
 ```
+
+### 5.1 Experiment numbers
+
+Every experiment carries a positive numeric id in `input/experiments.yaml`
+(append-only). The owner says "experiment 3"; resolve it, never guess:
+
+```bash
+python core/tools/experiments.py resolve 3     # -> full experiment name
+python core/tools/runs.py --id 3               # that experiment's runs
+python core/tools/experiments.py               # list #id | name | status | runs
+```
+
+Rules:
+
+- `make new-experiment` allocates the next id; `experiments.py add <name>` does
+  it for an existing name. Ids are `max + 1`: **never reused, never
+  renumbered**; archiving changes `status`, it does not delete the entry.
+- `train.py` records the id as the `experiment_id` manifest tag; eval runs
+  inherit it from their parent. Old runs resolve through the registry by name.
+- `make check` / `configs.py --check` fail when a config's experiment is not
+  registered (or is archived). Ad-hoc `--set experiment=...` runs are allowed
+  but warn.
+- `experiments.py backfill --apply` assigns ids to experiments that already
+  have runs (ordered by first run); `<experiment>-eval` groups are covered by
+  their parent and skipped.
+- Never edit an id in place. Renaming/merging experiments is an archive + a new
+  entry, so old run ids keep their meaning.
 
 Recommended order:
 
@@ -884,6 +913,9 @@ Do not edit the installed `dlef` package in place.
 - Do not park evidence outside the chain: no eval-number JSON exports or copied
   stdout in `reports/`; numbers come from eval records and claims.
 - Do not put anything a claim/candidate/INDEX cites into `scratch/`.
+- Do not reuse, renumber or delete an entry in `input/experiments.yaml`; archive
+  with `status: archived` and start a new id. Do not invent an experiment id
+  in a manifest tag — the registry allocates it.
 - Do not copy `dlef` core code into this project.
 - Do not call `loss.backward()` / `optimizer.step()` inside a Task.
 - Do not write to `output/runs/...` by hand.

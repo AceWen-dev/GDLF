@@ -35,9 +35,29 @@ ensure_core()
 
 from dlef.eval import EvalRecord  # noqa: E402
 from dlef.run import Run, RunStore  # noqa: E402
+from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
 
-_HIDDEN_TAGS = {"framework"}
+_HIDDEN_TAGS = {"framework", "experiment_id"}
 _DEFAULT_OUTPUT = Path(os.environ.get("DLEF_OUTPUT_ROOT", str(ROOT / "output")))
+
+
+def _experiment_ids() -> dict[str, int]:
+    """name -> id, from the project registry; empty when it is absent."""
+
+    try:
+        return {entry.name: entry.id for entry in ExperimentRegistry().load()}
+    except ExperimentError:
+        return {}
+
+
+def _experiment_id(run: Run, ids: dict[str, int]) -> str:
+    """Prefer the run's recorded tag; fall back to the registry for old runs."""
+
+    tag = run.manifest.tags.get("experiment_id")
+    if tag:
+        return str(tag)
+    value = ids.get(run.manifest.experiment)
+    return str(value) if value is not None else ""
 
 
 def _evals(run: Run) -> list[EvalRecord]:
@@ -105,11 +125,13 @@ def _tags(run: Run) -> str:
     return ",".join(names) if names else "-"
 
 
-def _matches(run: Run, args: argparse.Namespace) -> bool:
+def _matches(run: Run, args: argparse.Namespace, ids: dict[str, int]) -> bool:
     manifest = run.manifest
     if args.project and manifest.project != args.project:
         return False
     if args.experiment and manifest.experiment != args.experiment:
+        return False
+    if args.id is not None and _experiment_id(run, ids) != str(args.id):
         return False
     if args.status and manifest.status != args.status:
         return False
@@ -128,7 +150,9 @@ def _matches(run: Run, args: argparse.Namespace) -> bool:
     return True
 
 
-def _summary_rows(runs: list[Run], args: argparse.Namespace) -> list[dict[str, Any]]:
+def _summary_rows(
+    runs: list[Run], args: argparse.Namespace, ids: dict[str, int]
+) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str], list[Run]] = defaultdict(list)
     for run in runs:
         groups[(run.manifest.project, run.manifest.experiment)].append(run)
@@ -156,8 +180,10 @@ def _summary_rows(runs: list[Run], args: argparse.Namespace) -> list[dict[str, A
                 if tag not in _HIDDEN_TAGS
             }
         )
+        exp_id = _experiment_id(latest, ids)
         rows.append(
             {
+                "id": f"#{exp_id}" if exp_id else "-",
                 "project": project,
                 "experiment": experiment,
                 "runs": len(items),
@@ -175,15 +201,19 @@ def _summary_rows(runs: list[Run], args: argparse.Namespace) -> list[dict[str, A
     return rows
 
 
-def _run_rows(runs: list[Run], args: argparse.Namespace) -> list[dict[str, Any]]:
+def _run_rows(
+    runs: list[Run], args: argparse.Namespace, ids: dict[str, int]
+) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for run in sorted(runs, key=_started, reverse=True):
         evals = _evals(run)
         latest = _latest_eval(evals)
+        exp_id = _experiment_id(run, ids)
         rows.append(
             {
                 "run_id": run.run_id,
                 "status": run.manifest.status,
+                "id": f"#{exp_id}" if exp_id else "-",
                 "project": run.manifest.project,
                 "experiment": run.manifest.experiment,
                 "seed": run.manifest.seed,
@@ -221,6 +251,13 @@ def main() -> int:
     parser.add_argument("--runs", default=str(_DEFAULT_OUTPUT / "runs"))
     parser.add_argument("--project", default=None)
     parser.add_argument("--experiment", default=None)
+    parser.add_argument(
+        "--id",
+        dest="id",
+        type=int,
+        default=None,
+        help="only runs of experiment #N (registry id)",
+    )
     parser.add_argument("--config", default=None, help="substring of config_source")
     parser.add_argument("--status", default=None)
     parser.add_argument("--tag", default=None, help="only runs carrying this tag")
@@ -263,9 +300,14 @@ def main() -> int:
     limit = args.limit if args.limit is not None else (0 if args.all else 20)
 
     store = RunStore(Path(args.runs))
-    runs = [run for run in store.iter_runs() if _matches(run, args)]
+    ids = _experiment_ids()
+    runs = [run for run in store.iter_runs() if _matches(run, args, ids)]
 
-    rows = _summary_rows(runs, args) if view == "summary" else _run_rows(runs, args)
+    rows = (
+        _summary_rows(runs, args, ids)
+        if view == "summary"
+        else _run_rows(runs, args, ids)
+    )
     total = len(rows)
     if limit:
         rows = rows[:limit]
@@ -290,6 +332,7 @@ def main() -> int:
     if view == "summary":
         _print_table(
             (
+                "id",
                 "project",
                 "experiment",
                 "runs",
@@ -301,6 +344,7 @@ def main() -> int:
                 "last config",
             ),
             (
+                "id",
                 "project",
                 "experiment",
                 "runs",
@@ -318,6 +362,7 @@ def main() -> int:
             (
                 "run_id",
                 "status",
+                "id",
                 "project",
                 "experiment",
                 "seed",
@@ -331,6 +376,7 @@ def main() -> int:
             (
                 "run_id",
                 "status",
+                "id",
                 "project",
                 "experiment",
                 "seed",

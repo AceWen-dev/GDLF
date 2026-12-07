@@ -34,6 +34,7 @@ from dlef.run import RunStore  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
 from core.data.build import DATASETS, TRANSFORMS  # noqa: E402
 from core.data.splits import SPLITTERS  # noqa: E402
+from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
 from core.losses.build import BUILDERS as LOSSES  # noqa: E402
 from core.metrics.build import BUILDERS as METRICS  # noqa: E402
 from core.models.build import BUILDERS as MODELS  # noqa: E402
@@ -166,6 +167,24 @@ def _check_config(
         )
     if not schema.output_root.strip():
         errors.append("config.output_root must not be empty")
+
+    # Every official experiment carries a numeric id (input/experiments.yaml);
+    # the owner says "experiment 3" instead of the full name.
+    try:
+        entry = ExperimentRegistry().by_name(schema.experiment)
+    except ExperimentError as exc:
+        errors.append(f"experiment registry: {exc}")
+    else:
+        if entry is None:
+            errors.append(
+                f"experiment {schema.experiment!r} has no id; register it with "
+                f"`python core/tools/experiments.py add {schema.experiment}`"
+            )
+        elif entry.status != "active":
+            errors.append(
+                f"experiment {schema.experiment!r} is {entry.status} (#{entry.id}); "
+                "configs must use an active experiment"
+            )
 
     selectors = (
         ("data.name", schema.data.name, DATASETS),

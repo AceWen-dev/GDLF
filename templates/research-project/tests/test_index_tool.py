@@ -113,6 +113,7 @@ class IndexToolTests(unittest.TestCase):
         self.assertIn("2.3", text)               # best val across ranksim seeds
         self.assertIn("ranksim", text)
         self.assertIn("baseline", text)
+        self.assertIn("#1", text)                # template registry id for baseline
         self.assertIn("ranksim-seeds", text)
         self.assertIn("twj 2026-11-18: ok", text)
         self.assertIn("scratch", text)

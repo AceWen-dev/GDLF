@@ -16,6 +16,7 @@ core/tools/
   run_info.py    # one run: config -> benchmark -> source files
   candidates.py  # shortlist: add / list / show / promote / reject / archive (owner-approved)
   digests.py    # checkpoint digests: --find <sha256-prefix> / --run <id>
+  experiments.py # experiment ids: list / resolve <id> / add / backfill
   index.py       # regenerate output/INDEX.md: funnel + experiments + shortlist + claims
   variants.py    # variant count: declared (configs) / observed (runs) + drift
   _bootstrap.py  # internal: find the core when running in-repo

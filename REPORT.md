@@ -18,7 +18,7 @@
 - `make index` 生成 **output/INDEX.md 门面**（漏斗、实验表、最近 run、shortlist、claims、批准人），视图全部可重建，禁止手写。
 - 支持 **Claim / Markdown report**：报告里的数字可以反向解析到 eval record；test split 按 `test_set_id` 计数，重复访问标 `WARN`；跨 benchmark 标为不可比。
 - 项目模板 `templates/research-project/` 可以直接复制，**依赖 core 包，不复制 core**。
-- 测试：主套件 **102 个**；模板 smoke **57 个**（torch 环境全过）。
+- 测试：主套件 **102 个**；模板 smoke **62 个**（torch 环境全过）。
 - 真实跑通：CUDA AMP、2 进程 CPU DDP、subprocess sweep、模板 train/eval/sweep。
 
 ---
@@ -653,6 +653,17 @@ FAIL、历史版本 WARN）；checkpoint 保存即写 `checkpoints/digests.json`
 `digests.py --find` 一条命令反查 run+文件+eval。
 
 ADR：`docs/adr/0012-close-provenance-gaps.md`。
+
+### 8.12 实验带 append-only 数字 id
+
+`input/experiments.yaml` 把长实验名映射到 #1、#2…；id 只增不复用、不重排，
+归档只改 `status`。`make new-experiment` 自动分配；`train.py` 把 id 写进
+`experiment_id` tag，eval run 继承；旧 run 按名字回查 registry。
+owner 说“实验 3”时，agent 用 `experiments.py resolve 3` 锁定全名、
+`runs.py --id 3` 看该实验所有 run。`make check` 拒绝未登记/已归档的实验配置，
+`experiments.py backfill --apply` 给已有 run 的历史实验补编号。
+
+ADR：`docs/adr/0013-experiment-ids.md`。
 
 ---
 

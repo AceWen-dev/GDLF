@@ -28,6 +28,7 @@ from dlef.eval import EvalSpec  # noqa: E402
 from dlef.seed import seed_everything  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
 from core.data import build_benchmark, make_loader  # noqa: E402
+from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
 from core.tensorboard import log_eval_record  # noqa: E402
 from core.runtime import (  # noqa: E402
     build_policy,
@@ -36,6 +37,24 @@ from core.runtime import (  # noqa: E402
     resolve_output_root,
 )
 from core.task import build_task  # noqa: E402
+
+
+def _experiment_id(manifest: dict, train_experiment: str) -> str:
+    """Eval runs inherit the training experiment's number.
+
+    Prefer the parent run's tag (historical record); fall back to the registry
+    for runs that predate tagging.
+    """
+
+    parent_tags = manifest.get("tags") or {}
+    value = parent_tags.get("experiment_id")
+    if value:
+        return str(value)
+    try:
+        entry = ExperimentRegistry().by_name(train_experiment)
+    except ExperimentError:
+        return ""
+    return str(entry.id) if entry is not None else ""
 
 
 def main() -> int:
@@ -151,6 +170,7 @@ def main() -> int:
     policy.on_fit_start(task, optimizer, config.schema)
     runner.load_checkpoint(checkpoint, task, optimizer)
 
+    experiment_id = _experiment_id(manifest, train_experiment)
     run = runner.run_store.create(
         project=config.schema.project,
         experiment=f"{train_experiment}-eval",
@@ -161,6 +181,7 @@ def main() -> int:
             "kind": "eval",
             "split": args.split,
             **({"benchmark_id": benchmark_id} if benchmark_id else {}),
+            **({"experiment_id": experiment_id} if experiment_id else {}),
         },
         config_source=source,
         # Explicit lineage: the eval run hangs off the training run it

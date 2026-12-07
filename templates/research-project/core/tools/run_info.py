@@ -24,6 +24,18 @@ ensure_core()
 
 from dlef.eval import EvalRecord  # noqa: E402
 from dlef.run import Run, RunStore  # noqa: E402
+from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
+
+
+def _experiment_id(run: Run) -> str:
+    tag = run.manifest.tags.get("experiment_id")
+    if tag:
+        return str(tag)
+    try:
+        entry = ExperimentRegistry().by_name(run.manifest.experiment)
+    except ExperimentError:
+        return ""
+    return str(entry.id) if entry is not None else ""
 
 
 def _find_run(root: Path, selector: str) -> Run:
@@ -99,6 +111,9 @@ def main() -> int:
     print(f"run: {run.run_id}")
     print(f"status: {run.manifest.status}")
     print(f"project/experiment: {run.manifest.project} / {run.manifest.experiment}")
+    exp_id = _experiment_id(run)
+    if exp_id:
+        print(f"experiment_id: #{exp_id}")
     print(f"seed: {run.manifest.seed}")
     print(f"code_version: {run.manifest.code_version}")
     if run.manifest.parent_run_id:
