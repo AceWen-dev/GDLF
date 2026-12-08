@@ -41,6 +41,11 @@ class Experiment:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
+    def directory_name(self) -> str:
+        """Config directory name: zero-padded id keeps lexicographic order."""
+
+        return f"{self.id:04d}-{self.name}"
+
 
 class ExperimentRegistry:
     """One append-only YAML file: ``experiments: [{id, name, status, ...}]``."""

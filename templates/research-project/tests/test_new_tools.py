@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from dlef.benchmark import BenchmarkSpec
 from dlef.config import load_config
@@ -62,6 +63,36 @@ class NewExperimentTests(unittest.TestCase):
             self.assertEqual(config.schema.experiment, "demo-exp")
             self.assertEqual(config.schema.optim.lr, 0.005)
             self.assertIn("demo-exp", registry.read_text(encoding="utf-8"))
+
+    def test_default_path_carries_experiment_id(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry = root / "experiments.yaml"
+            with mock.patch.object(new_experiment, "ROOT", root):
+                code, output = run_main(
+                    new_experiment,
+                    [
+                        "--name",
+                        "demo",
+                        "--experiment",
+                        "demo-exp",
+                        "--from",
+                        str(ROOT / "input" / "configs" / "base.yaml"),
+                        "--registry",
+                        str(registry),
+                    ],
+                )
+            self.assertEqual(code, 0)
+            self.assertIn("#1 demo-exp", output)
+            out = (
+                root
+                / "input"
+                / "configs"
+                / "experiments"
+                / "0001-demo-exp"
+                / "demo.yaml"
+            )
+            self.assertTrue(out.is_file())
 
 
 @unittest.skipUnless(TORCH_AVAILABLE, "torch is not installed")

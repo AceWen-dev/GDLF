@@ -248,15 +248,17 @@ metrics = build_metrics(config.metrics)
 ```text
 input/configs/
   base.yaml                         # 共享 baseline / smoke
-  experiments/<experiment>/<variant>.yaml
+  experiments/<NNNN>-<experiment>/<variant>.yaml
   sweeps/<sweep>.yaml               # 可选参数空间
 ```
 
 - 一个实验变体一个 config，不按 run、不按 seed 建 config；
 - 每个实验在 `input/experiments.yaml` 里有唯一数字 id（#1、#2…），
-  `make new-experiment` 自动分配；id 永不复用、永不重排，归档只改
-  `status: archived`。owner 说“实验 3”时，agent 用
-  `python core/tools/experiments.py resolve 3` 锁定全名，再用
+  `make new-experiment` 自动分配，并把配置写进
+  `input/configs/experiments/<NNNN>-<experiment>/`（零填充前缀保证目录顺序
+  和实验顺序一致）；老目录用 `core/tools/configs.py rename --apply` 迁移；
+  id 永不复用、永不重排，归档只改 `status: archived`。owner 说“实验 3”时，
+  agent 用 `python core/tools/experiments.py resolve 3` 锁定全名，再用
   `python core/tools/runs.py --id 3` 看这个实验的所有 run；
 - seed 是 run 的维度，3 个 seed = 3 个 run（sweep 参数里加 `seed`）；
 - 不要为了每个实验改 `base.yaml`，复制成 variant；
@@ -299,7 +301,7 @@ python core/tools/configs.py list --check
 
 ```bash
 python core/commands/train.py \
-  --config input/configs/experiments/baseline/<variant>.yaml \
+  --config input/configs/experiments/0001-baseline/<variant>.yaml \
   --tag baseline
 
 python core/commands/eval.py \

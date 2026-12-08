@@ -2,11 +2,17 @@
 
 This is a catalog, not a registry: it scans the documented config layout and
 validates each file against the typed schema. It does not duplicate values.
+
+Config directories carry the experiment's registry id as a zero-padded prefix
+(``0002-ablation-lr/``) so the file tree follows the same order as
+``input/experiments.yaml``. ``rename`` plans/applies that prefix for existing
+directories.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -20,7 +26,13 @@ ensure_core()
 
 from dlef.config import load_config  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
-from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
+from core.experiments import (  # noqa: E402
+    Experiment,
+    ExperimentError,
+    ExperimentRegistry,
+)
+
+EXPERIMENT_PREFIX = re.compile(r"^(\d{4})-(.+)$")
 
 
 def _paths() -> list[Path]:
@@ -38,12 +50,21 @@ def _load(path: Path):
     return load_config(str(path), ProjectConfig)
 
 
-def _expected_experiment(path: Path) -> str:
+def _parse_experiment_dir(name: str) -> tuple[str, int | None]:
+    """``0002-ablation-lr`` -> ``("ablation-lr", 2)``; no prefix -> id None."""
+
+    match = EXPERIMENT_PREFIX.match(name)
+    if match:
+        return match.group(2), int(match.group(1))
+    return name, None
+
+
+def _expected_experiment(path: Path) -> tuple[str, int | None]:
     relative = path.relative_to(ROOT / "input" / "configs")
     parts = relative.parts
     if len(parts) >= 3 and parts[0] == "experiments":
-        return parts[1]
-    return ""
+        return _parse_experiment_dir(parts[1])
+    return "", None
 
 
 def list_configs(check: bool) -> int:
@@ -67,7 +88,7 @@ def list_configs(check: bool) -> int:
         try:
             config = _load(path)
             schema = config.schema
-            expected = _expected_experiment(path)
+            expected, prefix = _expected_experiment(path)
             if expected and schema.experiment != expected:
                 raise ValueError(
                     f"experiment field {schema.experiment!r} does not match "
@@ -76,11 +97,23 @@ def list_configs(check: bool) -> int:
             entry = next(
                 (item for item in entries if item.name == schema.experiment), None
             )
-            if check and entry is None:
-                raise ValueError(
-                    f"experiment {schema.experiment!r} has no id; register it with "
-                    f"`python core/tools/experiments.py add {schema.experiment}`"
-                )
+            if check:
+                if entry is None:
+                    raise ValueError(
+                        f"experiment {schema.experiment!r} has no id; register it with "
+                        f"`python core/tools/experiments.py add {schema.experiment}`"
+                    )
+                if expected and prefix is None:
+                    raise ValueError(
+                        f"config directory must carry the experiment id: "
+                        f"rename it to {entry.directory_name()!r} "
+                        f"(or run `python core/tools/configs.py rename --apply`)"
+                    )
+                if expected and prefix is not None and prefix != entry.id:
+                    raise ValueError(
+                        f"directory id {prefix:04d} != registry #{entry.id:04d} "
+                        f"for experiment {schema.experiment!r}"
+                    )
             rows.append(
                 (
                     f"#{entry.id}" if entry else "-",
@@ -120,6 +153,67 @@ def list_configs(check: bool) -> int:
     return 0
 
 
+def rename_configs(apply: bool) -> int:
+    """Prefix existing experiment directories with their registry id."""
+
+    try:
+        entries = ExperimentRegistry().load()
+    except ExperimentError as exc:
+        print(f"registry: {exc}", file=sys.stderr)
+        return 2
+    by_name = {entry.name: entry for entry in entries}
+    root = ROOT / "input" / "configs" / "experiments"
+    if not root.is_dir():
+        print("(no experiment config directories)")
+        return 0
+
+    plans: list[tuple[Path, Path]] = []
+    warnings: list[str] = []
+    for path in sorted(root.iterdir()):
+        if not path.is_dir():
+            continue
+        name, prefix = _parse_experiment_dir(path.name)
+        entry: Experiment | None = by_name.get(name)
+        if entry is None:
+            warnings.append(f"skip {path.name}: experiment is not registered")
+            continue
+        target_name = entry.directory_name()
+        if path.name == target_name:
+            continue
+        if prefix is not None and prefix != entry.id:
+            warnings.append(
+                f"skip {path.name}: prefix {prefix:04d} != registry #{entry.id:04d}"
+            )
+            continue
+        target = path.with_name(target_name)
+        if target.exists():
+            warnings.append(f"skip {path.name}: target already exists ({target_name})")
+            continue
+        plans.append((path, target))
+
+    for old, new in plans:
+        print(f"{old.name} -> {new.name}")
+    for warning in warnings:
+        print(f"WARN: {warning}")
+    if not plans:
+        print("(no config directories need renumbering)")
+        return 0
+    if not apply:
+        print()
+        print("dry-run; pass --apply to rename")
+        return 0
+
+    print()
+    print(
+        "note: existing runs keep their original config_source path in the "
+        "manifest; each run's config.resolved.json remains the snapshot."
+    )
+    for old, new in plans:
+        old.rename(new)
+    print(f"renamed {len(plans)} directory/ies")
+    return 0
+
+
 def show_config(path_text: str) -> int:
     path = Path(path_text)
     if not path.is_absolute():
@@ -141,6 +235,12 @@ def main() -> int:
     list_parser = sub.add_parser("list", help="list and validate configs")
     list_parser.add_argument("--check", action="store_true")
     list_parser.set_defaults(func=lambda args: list_configs(args.check))
+
+    rename_parser = sub.add_parser(
+        "rename", help="prefix experiment config dirs with their registry id"
+    )
+    rename_parser.add_argument("--apply", action="store_true")
+    rename_parser.set_defaults(func=lambda args: rename_configs(args.apply))
 
     show_parser = sub.add_parser("show", help="show a resolved config")
     show_parser.add_argument("config")

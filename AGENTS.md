@@ -131,7 +131,7 @@ A project has this shape (from `templates/research-project/`):
   input/                   # layer 1: immutable inputs
     configs/
       base.yaml            # shared baseline / smoke
-      experiments/<experiment>/<variant>.yaml
+      experiments/<NNNN>-<experiment>/<variant>.yaml
       sweeps/<sweep>.yaml  # optional parameter space
     benchmarks/            # one frozen JSON per benchmark
     datasets/              # dataset cards: version, manifest path/hash, split counts
@@ -207,7 +207,7 @@ Placement rules:
   only call `build_model` / `build_loss` / `build_optimizer` /
   `build_scheduler` / `build_metrics`.
 - **Config schema** → `core/config.py`; values →
-  `input/configs/experiments/<experiment>/<variant>.yaml`.
+  `input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml`.
 - **Core experiment entries** → `core/commands/` only: `train`, `eval`, `sweep`.
 - **Project-specific automation** → `scripts/` (intentionally unstructured;
   no task-specific subdirectory assumptions).
@@ -241,12 +241,13 @@ Use the six IDs consistently:
 Rules:
 
 - One config file per **experiment variant** under
-  `input/configs/experiments/<experiment>/<variant>.yaml`; do not create a config per
-  run or per seed. Seeds are run dimensions, not config files.
+  `input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml`; do not create a
+  config per run or per seed. Seeds are run dimensions, not config files.
 - Every experiment has an append-only numeric id in `input/experiments.yaml`
   (`make new-experiment` allocates it). Ids are never reused or renumbered;
-  archive with `status: archived`. `experiments.py resolve 3` maps "experiment
-  3" to its full name; runs record the id as the `experiment_id` tag.
+  archive with `status: archived`. Config directories carry the zero-padded id
+  prefix (`0002-ablation-lr/`); `experiments.py resolve 3` maps "experiment 3"
+  to its full name, and runs record the id as the `experiment_id` tag.
 - Do not mutate `input/configs/base.yaml` for every experiment; create a variant.
 - Sweeps describe a parameter space; generated per-trial configs live under
   `output/sweeps/<sweep_id>/configs/`, not in the repo.

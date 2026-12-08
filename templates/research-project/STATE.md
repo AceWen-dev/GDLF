@@ -50,7 +50,7 @@ benchmark: "-"          # benchmark id
 
 ## 3. Current baseline
 
-- Config: `input/configs/experiments/<experiment>/<variant>.yaml`
+- Config: `input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml`
 - Run id:
 - Checkpoint:
 - Tags:

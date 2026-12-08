@@ -129,7 +129,7 @@ If a referenced file is missing, report it; do not invent framework behavior.
 input/                    # layer 1: immutable inputs
   configs/
     base.yaml            # shared baseline / smoke
-    experiments/<experiment>/<variant>.yaml
+    experiments/<NNNN>-<experiment>/<variant>.yaml
     sweeps/<sweep>.yaml  # optional parameter space
   benchmarks/            # one frozen JSON per benchmark
   datasets/              # dataset cards: version, manifest path/hash, split counts
@@ -244,7 +244,7 @@ If you rename `core`, update:
 | optimizer / scheduler | `core/optimizers/<name>.py`, `core/schedulers/<name>.py` | matching `build.py` + config |
 | metric | `core/metrics/<name>.py` | `metrics/build.py` + `metrics` list |
 | benchmark manifest | `input/benchmarks/` | create via `core/tools/benchmark.py` |
-| experiment config | `input/configs/experiments/<experiment>/<variant>.yaml` | `core/tools/configs.py list --check`; the experiment must be registered |
+| experiment config | `input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml` | `core/tools/configs.py list --check`; the experiment must be registered and the directory prefixed with its id |
 | experiment registry | `input/experiments.yaml` | append-only ids; `core/tools/experiments.py add` / `backfill` |
 | generic maintenance utility (provided by template) | `core/tools/` | keep generic; do not dump project scripts |
 | test | `tests/test_*.py` | run `python -m unittest discover -s tests` |
@@ -511,7 +511,7 @@ only. Report the comparison through `dlef compare` / `dlef report`.
 - Unknown keys are errors by design.
 - Add validation in `validate()` (ranges, mutual exclusion).
 - One config file per **experiment variant**, not per run or seed:
-  `input/configs/experiments/<experiment>/<variant>.yaml`.
+  `input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml`.
 - A seed is a run dimension; two seeds reuse the same config. A sweep describes
   a parameter space; generated trial configs stay under
   `output/sweeps/<sweep_id>/configs/`, not in the repo.
@@ -565,14 +565,16 @@ python core/tools/experiments.py               # list #id | name | status | runs
 
 Rules:
 
-- `make new-experiment` allocates the next id; `experiments.py add <name>` does
-  it for an existing name. Ids are `max + 1`: **never reused, never
+- `make new-experiment` allocates the next id and writes the config under
+  `input/configs/experiments/<NNNN>-<experiment>/`; `configs.py rename --apply`
+  migrates unprefixed directories. Ids are `max + 1`: **never reused, never
   renumbered**; archiving changes `status`, it does not delete the entry.
 - `train.py` records the id as the `experiment_id` manifest tag; eval runs
   inherit it from their parent. Old runs resolve through the registry by name.
 - `make check` / `configs.py --check` fail when a config's experiment is not
-  registered (or is archived). Ad-hoc `--set experiment=...` runs are allowed
-  but warn.
+  registered (or is archived), and `--check` also rejects a config directory
+  whose `NNNN-` prefix is missing or does not match the registry id. Ad-hoc
+  `--set experiment=...` runs are allowed but warn.
 - `experiments.py backfill --apply` assigns ids to experiments that already
   have runs (ordered by first run); `<experiment>-eval` groups are covered by
   their parent and skipped.

@@ -21,6 +21,10 @@ the name.
 - Ids are allocated as `max + 1`; they are never reused, never renumbered, and
   an archived experiment keeps its id.
 - `make new-experiment` / `core/tools/experiments.py add` allocate the id.
+- Config directories carry the id as a zero-padded prefix
+  (`input/configs/experiments/0002-ablation-lr/`), so the file tree follows the
+  same order as the registry. `configs.py list --check` rejects a missing or
+  mismatched prefix; `configs.py rename --apply` migrates old directories.
 - `core/tools/experiments.py resolve 3` (or `#3`, or a full name) prints the
   experiment name; agents use this when the owner says "experiment 3".
 - `train.py` records the id as the `experiment_id` manifest tag; eval runs

@@ -352,7 +352,7 @@ One config file per **experiment variant**, not per run or seed:
 ```text
 input/configs/
   base.yaml
-  experiments/<experiment>/<variant>.yaml
+  experiments/<NNNN>-<experiment>/<variant>.yaml
   sweeps/<sweep>.yaml          # optional parameter space
 ```
 
@@ -369,9 +369,11 @@ python core/tools/experiments.py resolve 3  # -> full experiment name
 python core/tools/runs.py --id 3            # that experiment's runs
 ```
 
-`make new-experiment` allocates the next id. Ids are never reused or
-renumbered; `make check` fails when a config points at an unregistered (or
-archived) experiment.
+`make new-experiment` allocates the next id and writes the config under
+`input/configs/experiments/<NNNN>-<experiment>/`; `configs.py rename --apply`
+migrates old unprefixed directories. Ids are never reused or renumbered;
+`make check` fails when a config points at an unregistered (or archived)
+experiment, and `configs.py list --check` also requires the directory prefix.
 
 Training knobs are in two places:
 
@@ -476,7 +478,7 @@ python core/tools/new_experiment.py --name lr-0.005 --experiment ablation-lr \
   --set optim.lr=0.005
 ```
 
-It writes `input/configs/experiments/<experiment>/<variant>.yaml`, validates it
+It writes `input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml`, validates it
 with `ProjectConfig`, and refuses to overwrite unless `--force`.
 
 A new benchmark is a new frozen test contract:

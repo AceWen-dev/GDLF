@@ -18,7 +18,7 @@
 - `make index` 生成 **output/INDEX.md 门面**（漏斗、实验表、最近 run、shortlist、claims、批准人），视图全部可重建，禁止手写。
 - 支持 **Claim / Markdown report**：报告里的数字可以反向解析到 eval record；test split 按 `test_set_id` 计数，重复访问标 `WARN`；跨 benchmark 标为不可比。
 - 项目模板 `templates/research-project/` 可以直接复制，**依赖 core 包，不复制 core**。
-- 测试：主套件 **102 个**；模板 smoke **62 个**（torch 环境全过）。
+- 测试：主套件 **102 个**；模板 smoke **68 个**（torch 环境全过）。
 - 真实跑通：CUDA AMP、2 进程 CPU DDP、subprocess sweep、模板 train/eval/sweep。
 
 ---
@@ -256,7 +256,7 @@ make test
 ```text
 input/configs/
   base.yaml
-  experiments/<experiment>/<variant>.yaml
+  experiments/<NNNN>-<experiment>/<variant>.yaml
   sweeps/<sweep>.yaml
 ```
 
@@ -657,11 +657,14 @@ ADR：`docs/adr/0012-close-provenance-gaps.md`。
 ### 8.12 实验带 append-only 数字 id
 
 `input/experiments.yaml` 把长实验名映射到 #1、#2…；id 只增不复用、不重排，
-归档只改 `status`。`make new-experiment` 自动分配；`train.py` 把 id 写进
-`experiment_id` tag，eval run 继承；旧 run 按名字回查 registry。
-owner 说“实验 3”时，agent 用 `experiments.py resolve 3` 锁定全名、
+归档只改 `status`。`make new-experiment` 自动分配，并把配置写进
+`input/configs/experiments/<NNNN>-<experiment>/`（零填充前缀，目录顺序=实验
+顺序）；`train.py` 把 id 写进 `experiment_id` tag，eval run 继承；旧 run 按名字
+回查 registry。owner 说“实验 3”时，agent 用 `experiments.py resolve 3` 锁定全名、
 `runs.py --id 3` 看该实验所有 run。`make check` 拒绝未登记/已归档的实验配置，
-`experiments.py backfill --apply` 给已有 run 的历史实验补编号。
+`configs.py list --check` 还拒绝缺失/不匹配的目录前缀，
+`configs.py rename --apply` 迁移老目录，`experiments.py backfill --apply` 给已有
+run 的历史实验补编号。
 
 ADR：`docs/adr/0013-experiment-ids.md`。
 

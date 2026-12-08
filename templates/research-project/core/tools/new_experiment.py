@@ -2,10 +2,12 @@
 
 Keeps the file layout consistent:
 
-    input/configs/experiments/<experiment>/<variant>.yaml
+    input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml
 
-One config per variant; seeds are run dimensions, not new files. The tool
-validates the result with ``ProjectConfig`` before writing.
+The numeric prefix is the experiment's registry id (``input/experiments.yaml``),
+so the file tree follows the same order as the experiment list. One config per
+variant; seeds are run dimensions, not new files. The tool validates the result
+with ``ProjectConfig`` before writing.
 """
 
 from __future__ import annotations
@@ -135,7 +137,7 @@ def main() -> int:
         / "input"
         / "configs"
         / "experiments"
-        / experiment
+        / entry.directory_name()
         / f"{name}.yaml"
     )
     if out.exists() and not args.force:

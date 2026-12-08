@@ -143,7 +143,7 @@ regenerates the front door.
 - Tag runs that must survive cleanup when you launch them:
 
   ```bash
-  python core/commands/train.py --config input/configs/experiments/baseline/main.yaml \
+  python core/commands/train.py --config input/configs/experiments/0001-baseline/main.yaml \
     --tag baseline --tag reported
   ```
 

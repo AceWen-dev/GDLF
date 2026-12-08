@@ -290,14 +290,15 @@ python core/tools/configs.py list
 ```text
 input/configs/
   base.yaml
-  experiments/<experiment>/<variant>.yaml
+  experiments/<NNNN>-<experiment>/<variant>.yaml
   sweeps/<sweep>.yaml
 ```
 
 一个 seed 是一个 run，不是一份 config。`runs.py` 直接显示每个 run 的
 `config_source`；`run_info.py` 再把 config 映射到源码文件。
 
-实验在 `input/experiments.yaml` 里有唯一数字 id（#1、#2…，append-only）：
+实验在 `input/experiments.yaml` 里有唯一数字 id（#1、#2…，append-only），
+配置目录带零填充前缀（`0002-ablation-lr/`），文件树顺序与实验顺序一致。
 owner 说“实验 3”时，agent 用
 
 ```bash
@@ -305,8 +306,10 @@ python core/tools/experiments.py resolve 3   # -> 完整实验名
 python core/tools/runs.py --id 3             # 这个实验的所有 run
 ```
 
-`make new-experiment` 自动分配下一个 id；id 永不复用、永不重排，归档只改
-`status: archived`。`make check` 会拒绝没有登记（或已归档）的实验配置。
+`make new-experiment` 自动分配下一个 id 并写入前缀目录；老目录用
+`python core/tools/configs.py rename --apply` 迁移。id 永不复用、永不重排，
+归档只改 `status: archived`。`make check` 会拒绝没有登记（或已归档）的实验配置，
+`configs.py list --check` 还会拒绝缺失或不匹配的目录前缀。
 
 ### TensorBoard
 
