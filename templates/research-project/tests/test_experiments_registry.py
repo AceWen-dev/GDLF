@@ -187,6 +187,15 @@ class ConfigDirectoryTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("!= registry", output)
 
+    def test_archived_experiment_fails_check(self) -> None:
+        self._write_config("0001-baseline")
+        ExperimentRegistry(self.registry_path).save(
+            [Experiment(id=1, name="baseline", status="archived")]
+        )
+        code, output = self._call("list", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("must use an active experiment", output)
+
     def test_rename_plans_and_applies(self) -> None:
         self._write_config("baseline")
         (self.root / "input" / "configs" / "experiments" / "misc").mkdir()

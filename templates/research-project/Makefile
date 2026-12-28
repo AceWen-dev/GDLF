@@ -74,6 +74,7 @@ gc-dry:
 
 check:
 	$(PYTHON) core/tools/check.py --project PROJECT.yaml --config input/configs/base.yaml
+	$(PYTHON) core/tools/configs.py list --check
 	$(PYTHON) -m unittest discover -s tests -v
 
 audit:

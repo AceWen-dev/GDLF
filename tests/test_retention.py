@@ -242,6 +242,35 @@ class RetentionTests(unittest.TestCase):
                 {action.action for action in unprotected.runs}, {"delete"}
             )
 
+    def test_claim_keeps_eval_parent_lineage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = RunStore(root / "runs")
+            parent = make_run(store, started="2026-08-01T00:00:00+00:00", seed=1)
+            child = make_run(
+                store,
+                started="2026-08-02T00:00:00+00:00",
+                seed=2,
+                metric=0.3,
+                parent=parent.run_id,
+            )
+            claims = ClaimStore(root / "claims")
+            claims.add(
+                Claim(
+                    claim_id="c",
+                    text="eval on child",
+                    eval_ids=("eval-2",),
+                    metric="mae",
+                    approved_by="owner: ok",
+                )
+            )
+            plan = RetentionService(store, claim_store=claims).plan(permissive())
+            actions = {action.run_id: action for action in plan.runs}
+            self.assertEqual(actions[child.run_id].action, "keep")
+            self.assertIn("claim:c", actions[child.run_id].reason)
+            self.assertEqual(actions[parent.run_id].action, "keep")
+            self.assertIn("parent-of", actions[parent.run_id].reason)
+
     def test_gc_prunes_empty_experiment_dirs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = RunStore(Path(tmp) / "runs")

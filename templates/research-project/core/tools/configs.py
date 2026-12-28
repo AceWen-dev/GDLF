@@ -103,6 +103,11 @@ def list_configs(check: bool) -> int:
                         f"experiment {schema.experiment!r} has no id; register it with "
                         f"`python core/tools/experiments.py add {schema.experiment}`"
                     )
+                if entry.status != "active":
+                    raise ValueError(
+                        f"experiment {schema.experiment!r} is {entry.status} "
+                        f"(#{entry.id}); configs must use an active experiment"
+                    )
                 if expected and prefix is None:
                     raise ValueError(
                         f"config directory must carry the experiment id: "

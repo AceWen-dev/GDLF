@@ -947,7 +947,9 @@ Do not edit the installed `dlef` package in place.
 
 ## 11. Definition of done
 
-1. Config validates; unknown keys fail.
+1. Config validates; unknown keys fail; the experiment is registered in
+   `input/experiments.yaml` and the config sits under
+   `input/configs/experiments/<NNNN>-<experiment>/`.
 2. `DataSpec` exists; train/val/test membership materialized; one batch validated.
 3. Model/loss/metrics implement the contracts; loss terms named.
 4. `make audit` reviewed: sample ids, labels, split sizes, group overlap.

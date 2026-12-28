@@ -14,6 +14,7 @@ try:
     import torch  # noqa: F401
 
     from core.commands import eval as eval_command
+    from core.commands import train as train_command
     from core.config import ProjectConfig
     from core.data import make_loaders
     from core.runtime import build_policy, build_runner
@@ -22,6 +23,21 @@ try:
     TORCH_AVAILABLE = True
 except ImportError:
     TORCH_AVAILABLE = False
+
+
+@unittest.skipUnless(TORCH_AVAILABLE, "torch is not installed")
+class TrainTagTests(unittest.TestCase):
+    def test_registered_experiment_gets_id_tag(self) -> None:
+        tags = train_command._experiment_tags("baseline", {})
+        self.assertEqual(tags.get("experiment_id"), "1")
+        # explicit tag wins; unregistered experiments warn but stay untagged
+        self.assertEqual(
+            train_command._experiment_tags("baseline", {"experiment_id": "9"}),
+            {"experiment_id": "9"},
+        )
+        self.assertEqual(
+            train_command._experiment_tags("not-registered", {}), {}
+        )
 
 
 @unittest.skipUnless(TORCH_AVAILABLE, "torch is not installed")
