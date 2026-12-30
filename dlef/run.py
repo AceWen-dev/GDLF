@@ -123,6 +123,9 @@ class RunManifest:
     env: Mapping[str, Any]
     seed: int
     data_versions: Mapping[str, str] = field(default_factory=dict)
+    # role -> content digest of the DataSpec actually loaded (version strings can
+    # be reused; this hash cannot). Empty for runs that predate the field.
+    data_digests: Mapping[str, str] = field(default_factory=dict)
     status: str = "running"
     # Legacy field from the removed artifact store. It is accepted when reading
     # old manifests but never written again; files live in the run directory.
@@ -342,6 +345,7 @@ class RunStore:
         config_digest: str,
         seed: int,
         data_versions: Mapping[str, str] | None = None,
+        data_digests: Mapping[str, str] | None = None,
         tags: Mapping[str, str] | None = None,
         parent_run_id: str | None = None,
         config_source: str = "",
@@ -359,6 +363,7 @@ class RunStore:
             env={**env_snapshot(env_extra), "git_dirty": git_dirty_state(self.code_root)},
             seed=seed,
             data_versions=dict(data_versions or {}),
+            data_digests=dict(data_digests or {}),
             tags=dict(tags or {}),
             parent_run_id=parent_run_id,
             config_source=config_source,

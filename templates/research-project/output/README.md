@@ -53,8 +53,9 @@ A run directory contains:
 
 ```text
 output/runs/<project>/<experiment>/<run_id>/
-  manifest.json          # config digest, code version, env (deps + git-dirty), data versions
+  manifest.json          # config digest, code version, env (deps + git-dirty), data versions + digests
   config.resolved.json   # the config snapshot this run executed
+  data_spec.json         # per-role DataSpec snapshot (splits, transform, provenance)
   metrics.jsonl
   logs/train.log
   tensorboard/          # when tensorboard.enabled=true

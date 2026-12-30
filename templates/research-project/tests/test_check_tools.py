@@ -149,11 +149,55 @@ class CardAuditTests(unittest.TestCase):
         (runs / "manifest.json").write_text(
             json.dumps({"data_versions": {"train": "ds@v1"}}), encoding="utf-8"
         )
+        errors: list[str] = []
         warnings: list[str] = []
         audit_data._audit_run_data_versions(
-            self.root / "runs", warnings, input_root=self.root
+            self.root / "runs", errors, warnings, input_root=self.root
         )
+        self.assertEqual(errors, [])
         self.assertTrue(any("ds@v1" in item for item in warnings), warnings)
+
+    def test_historical_run_detects_manifest_drift(self) -> None:
+        manifest_file = self.root / "data" / "curated" / "ds" / "v1" / "manifest.json"
+        manifest_file.parent.mkdir(parents=True, exist_ok=True)
+        manifest_file.write_bytes(b'{"rows": 3}')
+        digest = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
+        card = self.root / "input" / "datasets" / "ds" / "v1.yaml"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text(
+            yaml.safe_dump(
+                {
+                    "name": "ds",
+                    "version": "v1",
+                    "manifest": "curated/ds/v1/manifest.json",
+                    "manifest_sha256": digest,
+                }
+            ),
+            encoding="utf-8",
+        )
+        run_dir = self.root / "runs" / "p" / "e" / "r1"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "manifest.json").write_text(
+            json.dumps({"data_versions": {"train": "ds@v1"}}), encoding="utf-8"
+        )
+
+        errors: list[str] = []
+        warnings: list[str] = []
+        audit_data._audit_run_data_versions(
+            self.root / "runs", errors, warnings, input_root=self.root
+        )
+        self.assertEqual(errors, [])
+        self.assertFalse(any("ds@v1" in item for item in warnings), warnings)
+
+        manifest_file.write_bytes(b'{"rows": 4}')  # in-place edit!
+        errors, warnings = [], []
+        audit_data._audit_run_data_versions(
+            self.root / "runs", errors, warnings, input_root=self.root
+        )
+        self.assertTrue(
+            any("hash mismatch" in item and "used by 1 run(s)" in item for item in errors),
+            errors,
+        )
 
 
 if __name__ == "__main__":

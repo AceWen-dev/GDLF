@@ -471,3 +471,4 @@ Markdown; there is no web UI.
 - `docs/adr/0011-owner-approved-registries.md` — candidates and claims require the owner's recorded approval.
 - `docs/adr/0012-close-provenance-gaps.md` — parent links, dependency env facts, dirty fingerprints, predictions, cards, digest lookup.
 - `docs/adr/0013-experiment-ids.md` — append-only numeric experiment ids ("experiment 3").
+- `docs/adr/0014-data-identity-and-card-verification.md` — hashed data identity and fail-fast dataset card verification.

@@ -35,6 +35,7 @@ from .contracts import (
     Scheduler,
     StepOutput,
     Task,
+    data_spec_digest,
     to_float,
     validate_task,
 )
@@ -103,11 +104,15 @@ class Runner:
                 config_digest=config.digest,
                 seed=schema.seed,
                 data_versions=_data_versions(train_data, val_data),
+                data_digests=_data_digests(train_data, val_data),
                 tags={"framework": "dlef", **dict(tags or {})},
                 config_source=config.source,
                 env_extra=self.env_extra or None,
             )
             run.save_json("config.resolved.json", config.resolved)
+            _record_data_spec(run, "train", train_data)
+            if val_data is not None:
+                _record_data_spec(run, "val", val_data)
             run.log("=" * 78)
             run.log(f"Run: {run.run_id}")
             run.log(f"Project/experiment: {schema.project} / {schema.experiment}")
@@ -628,6 +633,7 @@ class Runner:
         )
         eval_id = f"{run.run_id}-{spec.split}-{_short_id()}"
         data_version = _data_version(dataset)
+        data_digest = _data_digest(dataset)
         test_set_id = spec.test_set_id or data_version
         test_access = (
             self.test_access_log.record(test_set_id, eval_id, spec.split)
@@ -651,12 +657,14 @@ class Runner:
             data_version=data_version,
             eval_spec_digest=eval_spec_digest(spec),
             metrics=values,
+            data_digest=data_digest,
             predictions=predictions_rel or None,
             created_at=utc_now(),
             test_access=test_access,
             benchmark_id=spec.benchmark_id,
             test_set_id=test_set_id,
         )
+        _record_data_spec(run, "eval", dataset)
         path = run.save_json(f"evals/{record.eval_id}.json", record.to_dict())
         metric_text = " ".join(f"{key}={value:.6g}" for key, value in values.items())
         run.log(
@@ -866,6 +874,39 @@ def _data_versions(train_data: Any, val_data: Any | None) -> dict[str, str]:
     if val_data is not None:
         versions["val"] = _data_version(val_data)
     return versions
+
+
+def _data_digest(dataset: Any) -> str:
+    spec = getattr(dataset, "spec", None)
+    if isinstance(spec, DataSpec):
+        return data_spec_digest(spec)
+    return ""
+
+
+def _data_digests(train_data: Any, val_data: Any | None) -> dict[str, str]:
+    digests = {"train": _data_digest(train_data)}
+    if val_data is not None:
+        digests["val"] = _data_digest(val_data)
+    return digests
+
+
+def _record_data_spec(run: Run, role: str, dataset: Any) -> None:
+    """Merge this role's DataSpec snapshot into ``<run_dir>/data_spec.json``."""
+
+    spec = getattr(dataset, "spec", None)
+    if not isinstance(spec, DataSpec):
+        return
+    path = run.dir / "data_spec.json"
+    payload: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                payload = loaded
+        except (OSError, ValueError):
+            payload = {}
+    payload[role] = spec.to_dict()
+    run.save_json("data_spec.json", payload)
 
 
 def _length(value: Any) -> int | None:

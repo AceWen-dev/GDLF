@@ -266,7 +266,10 @@ input/configs/
 - `--set` 只适合 smoke / 临时排查；
 - 训练数据用 `input/datasets/<name>/<version>.yaml` 的 dataset card 记录：
   manifest 路径、SHA-256、split 行数和 provenance；数据字节仍在
-  `$DLEF_DATA_ROOT`，不复制进 repo；
+  `$DLEF_DATA_ROOT`，不复制进 repo；`build_dataset` 每次加载都会校验卡片与
+  manifest 哈希，不一致直接失败；run 里同时记 `data_versions` 和
+  `data_digests`（DataSpec 内容哈希）+ `data_spec.json` 快照。**同一版本
+  的数据只读，改数据必须新建版本 + 新卡片**；
 - 所有影响行为的选项都进 typed config，unknown key 报错；
 - `output_root` 是 **workspace path**（默认 `output`），控制
   runs/sweeps 写到哪里；相对路径相对项目根。它不是实验变量，

@@ -22,6 +22,7 @@ from .contracts import (
     Scheduler,
     StepOutput,
     Task,
+    data_spec_digest,
     to_float,
     validate_task,
 )
@@ -107,6 +108,7 @@ __all__ = [
     "Scheduler",
     "StepOutput",
     "Task",
+    "data_spec_digest",
     "to_float",
     "validate_task",
     "CheckpointCodec",

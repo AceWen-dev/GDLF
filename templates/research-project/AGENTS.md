@@ -234,7 +234,7 @@ If you rename `core`, update:
 | You are adding... | Put it here | Also update |
 |---|---|---|
 | dataset reader / acquisition library code | `core/data/` | `data/build.py` if selectable |
-| dataset card (name/version/manifest hash/counts) | `input/datasets/<name>/<version>.yaml` | match `data.name` / `data.version`; `make audit` fails without it |
+| dataset card (name/version/manifest hash/counts) | `input/datasets/<name>/<version>.yaml` | match `data.name` / `data.version`; `build_dataset` verifies the manifest hash on every load and `make audit` fails without it |
 | weights card (warm-start/pretrained inputs) | `input/weights/<name>.yaml` | matches `model.init_checkpoint` path + sha256; `make audit` verifies bytes |
 | project-specific automation (acquisition, cleaning, query, export) | `scripts/` | no fixed structure; promote reusable logic |
 | transform | `core/data/transforms/<name>.py` | `data/build.py`, `DataConfig.validate` |
@@ -505,6 +505,14 @@ only. Report the comparison through `dlef compare` / `dlef report`.
   name/version/seed/split/transforms, model, loss, optimizer, scheduler,
   metrics, benchmark and training policy all live in the config. No hidden
   module-level constants or `if name == ...` switches.
+- **Dataset versions are immutable.** A dataset version is pinned by its card
+  in `input/datasets/<name>/<version>.yaml`; when the card declares a manifest
+  hash, `build_dataset` verifies the bytes on every load and fails fast on a
+  mismatch (`make audit` rechecks the current recipe and historical runs).
+  Never overwrite files under an existing version or reuse a version name —
+  fix the data under a new version and a new card. Runs record both the version
+  label (`data_versions`) and the `DataSpec` content hash (`data_digests` +
+  `data_spec.json`).
 - Builders receive config objects; `task.py`, `data/build.py` and `core/commands/`
   only wire. They do not read environment-specific overrides.
 - Use nested dataclasses (`data`, `model`, `optim`, ...) for real projects.
@@ -932,6 +940,9 @@ Do not edit the installed `dlef` package in place.
 - Do not make TensorBoard / W&B / MLflow the only record.
 - Do not put secrets in config/logs.
 - Do not commit dataset bytes or absolute data paths.
+- Do not overwrite data under an existing dataset version or bypass its card;
+  create a new version + card instead. Do not edit `data_spec.json` /
+  `data_digests` in a completed run.
 - Do not add ad-hoc scripts to `core/commands/`; `core/commands/` is only train/eval/sweep.
 - Project-specific automation goes under `scripts/` (intentionally unstructured).
   `core/tools/` is only for the template's generic maintenance utilities.

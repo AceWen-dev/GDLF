@@ -127,6 +127,7 @@ def main() -> int:
     for key in ("name", "version", "seed", "split", "train_transform", "eval_transform"):
         print(f"  {key}: {data.get(key, '')}")
     print(f"  manifest data_versions: {dict(run.manifest.data_versions)}")
+    print(f"  manifest data_digests: {dict(run.manifest.data_digests)}")
     _print_source(
         "dataset_source",
         f"core/data/datasets/{data.get('name', '<name>')}.py",
@@ -211,6 +212,9 @@ def main() -> int:
     digests = run.directory / "checkpoints" / "digests.json"
     if digests.is_file():
         print(f"  checkpoint_digests: {digests}")
+    data_spec = run.directory / "data_spec.json"
+    if data_spec.is_file():
+        print(f"  data_spec: {data_spec}")
     if run.log_path.is_file():
         print(f"  training_log: {run.log_path}")
     else:

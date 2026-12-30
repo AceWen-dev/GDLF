@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Callable
 
 from ..config import DataConfig
+from .cards import verify_dataset_card
 from .datasets.regression import build_regression
 from .loaders import build_loader
 from .spec import DataBundle
@@ -50,6 +51,10 @@ def build_dataset(
         raise ValueError(
             f"unknown data.name: {config.name!r}; available: {sorted(DATASETS)}"
         ) from exc
+
+    # Fail fast if the dataset card is missing or the bytes no longer match the
+    # hash the card recorded for this version.
+    verify_dataset_card(config.name, config.version)
 
     transform = build_transform(transform_name)
     return builder(config, role, transform)

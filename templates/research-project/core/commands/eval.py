@@ -24,6 +24,7 @@ ensure_core()
 from adapters.torch import TorchCheckpointCodec  # noqa: E402
 from dlef.benchmark import BenchmarkSpec  # noqa: E402
 from dlef.config import load_config, resolve_config  # noqa: E402
+from dlef.contracts import data_spec_digest  # noqa: E402
 from dlef.eval import EvalSpec  # noqa: E402
 from dlef.seed import seed_everything  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
@@ -177,6 +178,7 @@ def main() -> int:
         config_digest=config.digest,
         seed=config.schema.seed,
         data_versions={args.split: eval_loader.spec.version},
+        data_digests={args.split: data_spec_digest(eval_loader.spec)},
         tags={
             "kind": "eval",
             "split": args.split,

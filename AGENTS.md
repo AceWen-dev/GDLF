@@ -358,6 +358,11 @@ Changing data/model/loss mid-experiment:
 - A run pins a **data recipe** (dataset + split + transform). New data, a new
   split or a new transform is a new version and a new run; never overwrite an
   old version.
+- Dataset versions are immutable: `input/datasets/<name>/<version>.yaml` cards
+  pin the manifest hash; the template's `build_dataset` verifies it on every
+  load and fails fast on mismatch. Runs record both `data_versions` (labels)
+  and `data_digests` (DataSpec content hash) plus a `data_spec.json` snapshot;
+  eval records carry `data_digest`.
 - `Dataset` is an **iterable of batches** (`Mapping[str, Any]`); batching,
   shuffling, padding and collation belong to the data adapter.
 - Data is read-only. Preprocessing writes a new versioned copy, not an in-place
@@ -593,6 +598,7 @@ A project task is done when:
 - `docs/adr/0011-owner-approved-registries.md` — why candidates and claims require the owner's recorded approval.
 - `docs/adr/0012-close-provenance-gaps.md` — eval parent links, env dependency facts, dirty-tree fingerprints, predictions, weights/dataset card enforcement, digest lookup.
 - `docs/adr/0013-experiment-ids.md` — append-only numeric experiment ids for short human/agent references.
+- `docs/adr/0014-data-identity-and-card-verification.md` — hashed DataSpec identity, `data_digests`/`data_spec.json`, fail-fast dataset card verification.
 - `examples/torch_regression/` — a complete torch + sweep example.
 
 If a requirement is genuinely ambiguous, ask the human once, then follow the

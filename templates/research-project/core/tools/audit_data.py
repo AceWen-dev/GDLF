@@ -45,7 +45,7 @@ ensure_core()
 
 from dlef.config import ConfigError, load_config  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
-from core.data import make_loader  # noqa: E402
+from core.data import cards as data_cards, make_loader  # noqa: E402
 from core.data.paths import data_root  # noqa: E402
 
 ROLES = ("train", "val", "test")
@@ -186,15 +186,14 @@ def _audit_role(
     }
 
 
-def _dataset_card(name: str, version: str, input_root: Path | None = None) -> Path:
+def _input_dir(input_root: Path | None = None) -> Path:
     base = input_root if input_root is not None else ROOT
-    return base / "input" / "datasets" / name / f"{version}.yaml"
+    return base / "input"
 
 
 def _weights_cards(input_root: Path | None = None) -> dict[str, dict[str, Any]]:
-    base = input_root if input_root is not None else ROOT
     cards: dict[str, dict[str, Any]] = {}
-    for path in sorted((base / "input" / "weights").glob("*.yaml")):
+    for path in sorted((_input_dir(input_root) / "weights").glob("*.yaml")):
         try:
             payload = yaml.safe_load(path.read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError):
@@ -220,34 +219,13 @@ def _audit_cards(
 ) -> None:
     """Provenance cards for the current recipe: dataset + warm-start weights."""
 
-    name, version = config.data.name, config.data.version
-    card_path = _dataset_card(name, version, input_root)
-    if not card_path.is_file():
-        errors.append(
-            f"dataset card missing: input/datasets/{name}/{version}.yaml "
-            "(record the manifest path+sha256 and split counts)"
-        )
-    else:
-        try:
-            card = yaml.safe_load(card_path.read_text(encoding="utf-8")) or {}
-        except (OSError, yaml.YAMLError) as exc:
-            errors.append(f"dataset card unreadable: {exc}")
-            card = {}
-        if isinstance(card, dict):
-            rel = str(card.get("manifest", "") or "")
-            expected = str(card.get("manifest_sha256", "") or "")
-            if rel and expected:
-                try:
-                    manifest_file = data_root() / rel
-                except RuntimeError:
-                    warnings.append("DLEF_DATA_ROOT not set; skipped dataset manifest hash check")
-                else:
-                    if not manifest_file.is_file():
-                        errors.append(f"dataset card points to a missing manifest: {rel}")
-                    elif _sha256(manifest_file) != expected:
-                        errors.append(
-                            f"dataset manifest hash mismatch: {rel} changed since the card was written"
-                        )
+    check = data_cards.check_dataset_card(
+        config.data.name, config.data.version, _input_dir(input_root)
+    )
+    if check.status == data_cards.NO_DATA_ROOT:
+        warnings.append(check.message)
+    elif check.status != data_cards.OK:
+        errors.append(check.message)
 
     init = str(getattr(config.model, "init_checkpoint", "") or "")
     if not init:
@@ -272,14 +250,15 @@ def _audit_cards(
 
 def _audit_run_data_versions(
     runs_root: Path,
+    errors: list[str],
     warnings: list[str],
     input_root: Path | None = None,
 ) -> None:
-    """Historical runs must stay explainable: every used version needs a card."""
+    """Historical runs must stay explainable: cards exist and bytes still match."""
 
     if not runs_root.is_dir():
         return
-    missing: Counter[str] = Counter()
+    counts: Counter[str] = Counter()
     for manifest_path in runs_root.rglob("manifest.json"):
         try:
             payload = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -287,13 +266,27 @@ def _audit_run_data_versions(
             continue
         for version in (payload.get("data_versions") or {}).values():
             text = str(version)
-            if "@" not in text:
-                continue
-            name, _, ver = text.partition("@")
-            if not _dataset_card(name, ver, input_root).is_file():
-                missing[text] += 1
+            if "@" in text:
+                counts[text] += 1
+
+    input_dir = _input_dir(input_root)
+    missing: Counter[str] = Counter()
+    no_root = False
+    for version, count in sorted(counts.items()):
+        name, _, ver = version.partition("@")
+        check = data_cards.check_dataset_card(name, ver, input_dir)
+        if check.status == data_cards.MISSING_CARD:
+            missing[version] = count
+        elif check.status == data_cards.NO_DATA_ROOT:
+            no_root = True
+        elif check.status != data_cards.OK:
+            errors.append(f"{check.message} (used by {count} run(s))")
     for version, count in sorted(missing.items()):
         warnings.append(f"{count} run(s) use {version} without a dataset card")
+    if no_root:
+        warnings.append(
+            "DLEF_DATA_ROOT not set; skipped historical dataset manifest hash checks"
+        )
 
 
 def main() -> int:
@@ -349,7 +342,7 @@ def main() -> int:
     # Provenance cards first: cheap checks that fail fast before any data
     # iteration, so a missing card is never buried under batch statistics.
     _audit_cards(config, errors, warnings)
-    _audit_run_data_versions(Path(args.runs), warnings)
+    _audit_run_data_versions(Path(args.runs), errors, warnings)
 
     results: dict[str, Any] = {}
     try:

@@ -7,6 +7,8 @@ A batch is an opaque mapping; the core never interprets its semantics.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import asdict, dataclass, field
 from typing import Any, Iterator, Mapping, Protocol, Sequence, runtime_checkable
 
@@ -37,6 +39,24 @@ class DataSpec:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def data_spec_digest(spec: DataSpec) -> str:
+    """Content hash of a DataSpec (name, version, splits, transform, stats, provenance)."""
+
+    payload = {
+        "name": spec.name,
+        "version": spec.version,
+        "schema": spec.schema,
+        "splits": spec.splits,
+        "transform": spec.transform,
+        "stats": spec.stats,
+        "provenance": spec.provenance,
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), default=str
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 @runtime_checkable

@@ -41,4 +41,7 @@ Rules:
 - `name` / `version` must match `data.name` / `data.version` in the run config.
 - Split counts are a quick audit; they do not replace `core/tools/audit_data.py`.
 - If the manifest changes, create a new dataset version/card; do not edit an old
-  card in place.
+  card in place. `build_dataset` verifies the card and manifest hash on every
+  load (fail fast on mismatch); `make audit` rechecks the current recipe and
+  historical runs, and runs record the DataSpec hash in `data_digests` plus a
+  `data_spec.json` snapshot.

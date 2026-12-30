@@ -218,7 +218,11 @@ split manifest stores membership (sample ids or relative paths), not a copied
 
 Add a small dataset card at `input/datasets/<name>/<version>.yaml` with the
 manifest path, its SHA-256, row/split counts and provenance. The card is
-metadata; the full manifest stays on `$DLEF_DATA_ROOT`.
+metadata; the full manifest stays on `$DLEF_DATA_ROOT`. `build_dataset`
+verifies the card and manifest hash on every load (fail fast on mismatch), and
+runs record the DataSpec content hash in `manifest.data_digests` plus a
+`data_spec.json` snapshot. Never overwrite a dataset version in place — create
+a new version and a new card.
 
 The project `.gitignore` blocks `/data/`, `/datasets/` and `/raw/` at the
 project root, so accidental copies do not get committed. `core/data/`
@@ -638,8 +642,9 @@ Each run writes:
 
 ```text
 output/runs/<project>/<experiment>/<run_id>/
-  manifest.json            # config digest, code version, env (torch/cuda, git-dirty), data versions
+  manifest.json            # config digest, code version, env (torch/cuda, git-dirty), data versions + digests
   config.resolved.json     # the config snapshot this run executed
+  data_spec.json           # per-role DataSpec snapshot (splits, transform, provenance)
   metrics.jsonl
   logs/train.log
   checkpoints/last.pt

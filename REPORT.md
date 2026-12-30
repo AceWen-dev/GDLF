@@ -18,7 +18,7 @@
 - `make index` 生成 **output/INDEX.md 门面**（漏斗、实验表、最近 run、shortlist、claims、批准人），视图全部可重建，禁止手写。
 - 支持 **Claim / Markdown report**：报告里的数字可以反向解析到 eval record；test split 按 `test_set_id` 计数，重复访问标 `WARN`；跨 benchmark 标为不可比。
 - 项目模板 `templates/research-project/` 可以直接复制，**依赖 core 包，不复制 core**。
-- 测试：主套件 **103 个**；模板 smoke **70 个**（torch 环境全过）。
+- 测试：主套件 **103 个**；模板 smoke **76 个**（torch 环境全过）。
 - 真实跑通：CUDA AMP、2 进程 CPU DDP、subprocess sweep、模板 train/eval/sweep。
 
 ---
@@ -146,7 +146,11 @@ core ← adapters ← examples / templates
 
 ### 5.2 Run
 
-- `RunManifest`：run_id、project、experiment、config_digest、config_source、code_version、data_versions、env、seed、status、parent_run_id、tags、error。
+- `RunManifest`：run_id、project、experiment、config_digest、config_source、code_version、data_versions、data_digests、env、seed、status、parent_run_id、tags、error。
+- 数据身份：`data_versions` 是 `name@version` 标签，`data_digests` 是每个 role 的
+  `data_spec_digest(DataSpec)` 内容哈希；run 目录另有 `data_spec.json`（按 role
+  合并的 DataSpec 快照）。模板 `core/data/cards.py` 在每次 `build_dataset` 时校验
+  数据集卡的 manifest 哈希，不一致 fail fast；`make audit` 回查当前配方和历史 run。
 - `env` = 基础快照（python/platform/executable/cwd）+ adapter 注入的依赖版本
   （torch/cuda/cudnn/gpu，走 `Runner(env_extra=...)`）+ `git_dirty`
   （未提交改动的 sha256 指纹；干净树 false，无 git null）。
@@ -162,7 +166,7 @@ core ← adapters ← examples / templates
 ### 5.3 Eval / benchmark
 
 - `EvalSpec`：checkpoint、split、metrics、aggregation、ci_method、test_access_policy、benchmark_id、test_set_id、save_predictions。
-- `EvalRecord`：eval_id、split、checkpoint_digest、data_version、eval_spec_digest、metrics、predictions、test_access、benchmark_id、test_set_id。
+- `EvalRecord`：eval_id、split、checkpoint_digest、data_version、data_digest、eval_spec_digest、metrics、predictions、test_access、benchmark_id、test_set_id。
 - eval 是独立 run，`parent_run_id` 指回训练 run（gc 血缘闭包连带保护）；模板
   `eval.py` 默认保存逐 batch 预测到 `predictions/<eval_id>.jsonl`，
   `EvalRecord.predictions` 记相对路径（张量走 duck-typing `.tolist()`）。
@@ -667,6 +671,18 @@ ADR：`docs/adr/0012-close-provenance-gaps.md`。
 run 的历史实验补编号。
 
 ADR：`docs/adr/0013-experiment-ids.md`。
+
+### 8.13 数据身份哈希与数据集卡加载校验（Phase 1）
+
+`DataSpec` 新增内容哈希 `data_spec_digest`（name/version/schema/splits/
+transform/stats/provenance）；run manifest 记 `data_versions` + `data_digests`，
+run 目录写 `data_spec.json` 快照，EvalRecord 记 `data_digest`。模板
+`core/data/cards.py` 在每次 `build_dataset` 时校验数据集卡：卡片不存在、或卡里
+的 `manifest_sha256` 与 `$DLEF_DATA_ROOT` 下的 manifest 不一致 → fail fast；
+`make audit` 同时回查历史 run（缺卡 WARN，manifest 漂移 ERROR 并给出影响 run 数）。
+数据集卡仍只放元数据，字节不进 git；同一版本只读，改数据必须新建版本。
+
+ADR：`docs/adr/0014-data-identity-and-card-verification.md`。
 
 ---
 

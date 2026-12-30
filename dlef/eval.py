@@ -32,6 +32,7 @@ class EvalRecord:
     data_version: str
     eval_spec_digest: str
     metrics: Mapping[str, Any]
+    data_digest: str = ""
     predictions: str | None = None
     created_at: str = ""
     test_access: int = 0

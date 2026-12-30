@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 try:
     import torch
@@ -14,7 +17,7 @@ try:
         OptimConfig,
         SchedulerConfig,
     )
-    from core.data import build_dataset, build_transform, make_loaders
+    from core.data import build_dataset, build_transform, make_loaders, cards
     from core.losses import build_loss
     from core.metrics import build_metrics
     from core.models import build_model
@@ -39,24 +42,34 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(len(test.dataset), 2)
         self.assertEqual(train.spec.splits, val.spec.splits)
         self.assertEqual(train.spec.splits, test.spec.splits)
-        self.assertNotEqual(train.spec.version, val.spec.version)
+        self.assertEqual(train.spec.version, "regression@synthetic")
+        self.assertNotEqual(
+            train.spec.provenance["recipe_digest"],
+            val.spec.provenance["recipe_digest"],
+        )
         self.assertEqual(train.spec.transform, "identity")
 
         again = build_dataset(config, "train", "identity")
         self.assertEqual(train.spec.version, again.spec.version)
+        self.assertEqual(train.spec.splits, again.spec.splits)
         self.assertTrue(torch.equal(train.dataset.x, again.dataset.x))
 
         other_seed = build_dataset(DataConfig(
             n_train=8, n_val=4, n_test=2, seed=8
         ), "train", "identity")
-        self.assertNotEqual(train.spec.version, other_seed.spec.version)
+        self.assertNotEqual(train.spec.splits, other_seed.spec.splits)
 
-        other_version = build_dataset(
-            DataConfig(n_train=8, n_val=4, n_test=2, version="v2"),
-            "train",
-            "identity",
-        )
-        self.assertNotEqual(train.spec.version, other_version.spec.version)
+        with tempfile.TemporaryDirectory() as tmp:
+            card = Path(tmp) / "datasets" / "regression" / "v2.yaml"
+            card.parent.mkdir(parents=True)
+            card.write_text("name: regression\nversion: v2\n", encoding="utf-8")
+            with mock.patch.object(cards, "INPUT_ROOT", Path(tmp)):
+                other_version = build_dataset(
+                    DataConfig(n_train=8, n_val=4, n_test=2, version="v2"),
+                    "train",
+                    "identity",
+                )
+        self.assertEqual(other_version.spec.version, "regression@v2")
 
         # The test membership must not drift when the training pool grows.
         bigger_train = build_dataset(

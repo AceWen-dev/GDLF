@@ -74,6 +74,8 @@ class SmokeTests(unittest.TestCase):
             # the git-dirty fingerprint; checkpoints carry a digest index.
             self.assertIn("torch", run.manifest.env)
             self.assertIn("git_dirty", run.manifest.env)
+            self.assertEqual(set(run.manifest.data_digests), {"train", "val"})
+            self.assertTrue((run.dir / "data_spec.json").is_file())
             digests = json.loads(
                 (run.dir / "checkpoints" / "digests.json").read_text(encoding="utf-8")
             )

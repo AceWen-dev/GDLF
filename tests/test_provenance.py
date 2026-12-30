@@ -5,14 +5,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from dlef.config import resolve_config
+from dlef.contracts import data_spec_digest
 from dlef.eval import EvalSpec, eval_spec_digest
 from dlef.run import RunStore, sha256_file
 from dlef.runner import Runner
 from examples.toy.components import ToyDataset
 from examples.toy.config import ToyConfig
 from examples.toy.task import ToyTask
-
-from dlef.config import resolve_config
 
 
 def _config(**overrides):
@@ -63,6 +63,17 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(run.manifest.env["toydep"], "9.9")
             self.assertIn("git_dirty", run.manifest.env)
 
+            self.assertEqual(set(run.manifest.data_digests), {"train", "val"})
+            for digest in run.manifest.data_digests.values():
+                self.assertEqual(len(digest), 64)
+            self.assertNotEqual(
+                run.manifest.data_digests["train"], run.manifest.data_digests["val"]
+            )
+            spec_file = run.dir / "data_spec.json"
+            self.assertTrue(spec_file.is_file())
+            spec_payload = json.loads(spec_file.read_text(encoding="utf-8"))
+            self.assertEqual(set(spec_payload), {"train", "val"})
+
             index = run.dir / "checkpoints" / "digests.json"
             self.assertTrue(index.is_file())
             digests = json.loads(index.read_text(encoding="utf-8"))
@@ -86,6 +97,13 @@ class ProvenanceTests(unittest.TestCase):
                 save_predictions=True,
             )
             record = runner.evaluate(task, val, spec, run)
+
+            self.assertTrue(record.data_digest)
+            self.assertEqual(record.data_digest, data_spec_digest(val.spec))
+            spec_payload = json.loads(
+                (run.dir / "data_spec.json").read_text(encoding="utf-8")
+            )
+            self.assertIn("eval", spec_payload)
 
             self.assertIsNotNone(record.predictions)
             path = run.dir / str(record.predictions)

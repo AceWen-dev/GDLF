@@ -82,11 +82,15 @@ class Dataset(Protocol):
 约束：
 
 - `Dataset` 是 **batch iterable**；batching / shuffling / padding / collation 都是 adapter 的责任。这样 streaming 数据、非张量数据也能接入。
-- 数据只读；预处理产物写到新的 versioned artifact，不原地改。
+- 数据只读；预处理产物写到新的 versioned artifact，不原地改。每个数据集版本有
+  card（`input/datasets/<name>/<version>.yaml`）记录 manifest 路径 + sha256；
+  `build_dataset` 每次加载都校验，哈希不一致直接失败（同版本不得原地改字节）。
 - 数据集字节放在项目外（`DLEF_DATA_ROOT`）；项目只保存代码和小 manifest，不保存图片/表格副本。
 - split 必须物化；不允许在 `__iter__` 里随机划分。
 - split 是同一份 curated 数据的 membership 视图（sample id / 相对路径），不复制 train/val/test 数据目录。
-- `DataSpec.version` 标识一次 data recipe（dataset + split + transform）；run manifest 记录 `role -> version`，旧 run 不随新数据变化。
+- `DataSpec.version` 标识一个数据集版本（`<name>@<version>`）；run manifest 记录
+  `role -> version` 与 `role -> data_spec_digest`（覆盖 splits/transform/provenance
+  的内容哈希），旧 run 不随新数据变化。
 - train / eval transform 必须是两个独立声明。
 - 第一个 batch 必须通过 `DataSpec.schema` 校验（keys / dtype / shape）。
 - core 不关心 batch 的语义；只关心它是 typed mapping。
@@ -366,6 +370,7 @@ class RunManifest:
     config_digest: str
     code_version: str
     data_versions: Mapping[str, str]
+    data_digests: Mapping[str, str]
     env: Mapping[str, Any]
     seed: int
     status: str                      # running / completed / failed / killed
@@ -385,6 +390,12 @@ class RunManifest:
   （`Runner(env_extra=...)`，torch adapter 提供 torch/cuda/cudnn/gpu）+
   `git_dirty`（未提交改动的 diff sha256 指纹；干净树为 `dirty: false`，无 git 为
   `dirty: null`）。core 不出现任何栈名。
+- 数据身份：`data_versions` 是 `name@version` 标签；`data_digests` 是每个 role 的
+  `data_spec_digest(DataSpec)`（覆盖 name/version/schema/splits/transform/stats/
+  provenance），并随 run 目录写 `data_spec.json`（按 role 合并的快照）。
+  真实项目的 dataset card 在每次 `build_dataset` 时校验：卡必须存在；卡声明了
+  `manifest` + `manifest_sha256` 时，`$DLEF_DATA_ROOT` 下的 manifest 哈希必须一致，
+  否则 fail fast（不允许同版本原地改数据）。
 - 旧 manifest 里的 `artifacts` 字段读取时忽略，新 manifest 不再写。
 - checkpoint 落盘时同步维护 `checkpoints/digests.json`（文件名 → sha256），
   digest 反查是读一个小 JSON，不是全盘重哈希。
@@ -435,6 +446,7 @@ class EvalRecord:
     data_version: str
     eval_spec_digest: str
     metrics: Mapping[str, Any]
+    data_digest: str = ""
     predictions: str | None = None
     created_at: str = ""
     test_access: int = 0
@@ -446,6 +458,8 @@ class EvalRecord:
 
 - eval 是独立 run；有自己的 manifest，且 `parent_run_id` 指向被评测的训练 run
   （gc 的 lineage closure 因此连带保护训练 run）。
+- `EvalRecord.data_version` 是标签，`EvalRecord.data_digest` 是评测数据
+  `DataSpec` 的内容哈希（与训练 manifest 的 `data_digests` 同一算法）。
 - metrics 按 split 命名；train/val/test 不混。
 - test access 按 `test_set_id` 计数；同一 claim 重复访问要显式记录。
 - `save_predictions=True` 时 Runner 把逐 batch 预测写入 eval run 的
