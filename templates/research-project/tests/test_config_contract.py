@@ -48,6 +48,15 @@ class ConfigContractTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             resolve_config(ProjectConfig, {"tensorboard": {"flush_secs": 0}})
 
+    def test_split_version_must_be_digest(self) -> None:
+        valid = resolve_config(
+            ProjectConfig, {"data": {"split_version": "sha256:" + "a" * 64}}
+        )
+        self.assertEqual(valid.schema.data.split_version, "sha256:" + "a" * 64)
+        for bad in ("v1", "sha256:xyz", "abc123"):
+            with self.assertRaises(ConfigError):
+                resolve_config(ProjectConfig, {"data": {"split_version": bad}})
+
     def test_init_checkpoint_must_be_data_root_relative(self) -> None:
         config = resolve_config(
             ProjectConfig, {"model": {"init_checkpoint": "warm/dir/model.pt"}}

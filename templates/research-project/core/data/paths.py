@@ -10,10 +10,11 @@ Standard layout::
     $DLEF_DATA_ROOT/
       raw/<source>/...
       curated/<dataset>/<version>/...
-      splits/<dataset>/<version>/<split>.json
+      splits/<dataset>/<version>/<split>/<split_id>.json
 
 A split manifest stores membership only (sample ids or relative paths), so one
-copy of the data serves every split.
+copy of the data serves every split. Split manifests are immutable and
+content-addressed by ``split_id``.
 """
 
 from __future__ import annotations
@@ -45,4 +46,15 @@ def split_dir(dataset_id: str, version: str) -> Path:
 
 
 def split_manifest_path(dataset_id: str, version: str, split_name: str) -> Path:
+    """Legacy unversioned split path; prefer :func:`split_version_path`."""
+
     return split_dir(dataset_id, version) / f"{split_name}.json"
+
+
+def split_version_path(
+    dataset_id: str, version: str, split_name: str, split_id: str
+) -> Path:
+    """Immutable split manifest: ``splits/<dataset>/<version>/<split>/<hex>.json``."""
+
+    hex_id = split_id.split(":", 1)[-1]
+    return split_dir(dataset_id, version) / split_name / f"{hex_id}.json"

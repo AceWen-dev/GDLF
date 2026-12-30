@@ -4,7 +4,7 @@ EXPERIMENT ?= baseline
 TENSORBOARD_PORT ?= 6006
 TENSORBOARD_ARGS ?=
 
-.PHONY: train eval inspect runs runs-all configs variants variants-runs experiments sweep report index gc-dry check audit new-experiment new-benchmark status handoff test doctor tensorboard
+.PHONY: train eval inspect runs runs-all configs variants variants-runs experiments datasets sweep report index gc-dry check audit new-experiment new-benchmark status handoff test doctor tensorboard
 
 train:
 	$(PYTHON) core/commands/train.py --config input/configs/base.yaml
@@ -32,6 +32,10 @@ configs:
 # Short numeric ids for experiments: the owner says "experiment 3".
 experiments:
 	$(PYTHON) core/tools/experiments.py list
+
+# Dataset version cards under input/datasets/.
+datasets:
+	$(PYTHON) core/tools/datasets.py list
 
 # How many structures are declared under each model.name? A high count means a
 # topology switch should have been a new model.name.

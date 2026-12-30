@@ -369,6 +369,12 @@ Changing data/model/loss mid-experiment:
   mutation.
 - Split must be materialized; never do random splitting inside `__getitem__`.
   Loaders read a recorded membership (`role -> indices`), not a fresh seed.
+  Real splits are content-addressed manifests selected by `data.split_version`
+  (`split_id = sha256(dataset, dataset_version, split, role ids)`); loaders
+  verify the id and `make audit` checks historical split manifests.
+- The template's `core/tools/datasets.py` creates dataset versions (manifest
+  + card), `verify`s every listed file, `diff`s versions, deprecates cards
+  (`status: deprecated`) and writes split versions from a roles JSON.
 - Test membership is frozen per benchmark and must not depend on the run seed.
   A new test set, label version, eval transform or metric protocol means a new
   benchmark version, not an edit to the old one.
@@ -599,6 +605,7 @@ A project task is done when:
 - `docs/adr/0012-close-provenance-gaps.md` — eval parent links, env dependency facts, dirty-tree fingerprints, predictions, weights/dataset card enforcement, digest lookup.
 - `docs/adr/0013-experiment-ids.md` — append-only numeric experiment ids for short human/agent references.
 - `docs/adr/0014-data-identity-and-card-verification.md` — hashed DataSpec identity, `data_digests`/`data_spec.json`, fail-fast dataset card verification.
+- `docs/adr/0015-split-versions-and-dataset-tool.md` — content-addressed split versions (`data.split_version`) and the `datasets.py` lifecycle tool.
 - `examples/torch_regression/` — a complete torch + sweep example.
 
 If a requirement is genuinely ambiguous, ask the human once, then follow the

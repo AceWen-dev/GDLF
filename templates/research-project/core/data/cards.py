@@ -7,7 +7,9 @@ hash on every load and fails fast if the bytes changed under an existing
 version. Generated/in-memory datasets leave both fields empty.
 
 Never overwrite a dataset version in place: fix the data under a new version
-and a new card.
+and a new card. Cards carry ``status: active | deprecated`` (default
+``active``); only the lifecycle tool (``core/tools/datasets.py deprecate``)
+changes ``status``, never the manifest hash or provenance.
 """
 
 from __future__ import annotations
@@ -82,6 +84,13 @@ def check_dataset_card(
             INVALID_CARD,
             f"dataset card {path} declares {card_name}@{card_version}, "
             f"expected {name}@{version}",
+            payload,
+        )
+    status = str(payload.get("status", "active"))
+    if status not in {"active", "deprecated"}:
+        return DatasetCardCheck(
+            INVALID_CARD,
+            f"dataset card {path} has invalid status {status!r}",
             payload,
         )
     rel = str(payload.get("manifest", "") or "")

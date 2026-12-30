@@ -206,15 +206,15 @@ Standard layout:
 $DLEF_DATA_ROOT/
   raw/<source>/...
   curated/<dataset>/<version>/...
-  splits/<dataset>/<version>/<split>.json
+  splits/<dataset>/<version>/<split>/<split_id>.json
 ```
 
 `core/data/paths.py` resolves these paths. A real dataset builder uses
-`curated_dir(config.name, config.version)` and
-`split_manifest_path(config.name, config.version, split)`. The project keeps
-code and small manifests; the images/tables themselves stay outside git. A
-split manifest stores membership (sample ids or relative paths), not a copied
-`train/` `val/` `test/` tree — one curated copy serves every split.
+`curated_dir(config.name, config.version)` and `split_version_path(...)` (the
+legacy `split_manifest_path(...)` remains for unversioned split files). The
+project keeps code and small manifests; the images/tables themselves stay
+outside git. A split manifest stores membership (sample ids or relative paths),
+not a copied `train/` `val/` `test/` tree — one curated copy serves every split.
 
 Add a small dataset card at `input/datasets/<name>/<version>.yaml` with the
 manifest path, its SHA-256, row/split counts and provenance. The card is
@@ -223,6 +223,29 @@ verifies the card and manifest hash on every load (fail fast on mismatch), and
 runs record the DataSpec content hash in `manifest.data_digests` plus a
 `data_spec.json` snapshot. Never overwrite a dataset version in place — create
 a new version and a new card.
+
+`core/tools/datasets.py` manages the lifecycle:
+
+```bash
+python core/tools/datasets.py create --name frames --version 2026-12-30.1 \
+  --rows 3206 --source "curated export" --split-counts train=2044,val=205,test=746
+python core/tools/datasets.py list
+python core/tools/datasets.py verify --name frames --version 2026-12-30.1
+python core/tools/datasets.py diff --name frames 2026-12-30.1 2026-12-30.2
+python core/tools/datasets.py deprecate --name frames --version 2026-12-30.1
+python core/tools/datasets.py split --name frames --version 2026-12-30.1 \
+  --split fivefold --roles-json roles.json   # prints split_id
+```
+
+`create` hashes every file under the curated directory into `manifest.json`
+and writes the card; `verify` rechecks card → manifest → every listed file
+(missing/changed/unlisted); `deprecate` sets the card `status: deprecated`
+(old runs stay valid; `make audit` warns). Splits are immutable, content-
+addressed membership manifests: `split_id = sha256(dataset, dataset_version,
+split, role ids)`. Set `data.split_version: "sha256:..."` in the config; the
+loader verifies the id and dataset/version/split, and `make audit` rechecks
+current and historical split manifests. Changing split membership means writing
+a new split version and a new config/run.
 
 The project `.gitignore` blocks `/data/`, `/datasets/` and `/raw/` at the
 project root, so accidental copies do not get committed. `core/data/`
@@ -311,6 +334,7 @@ python core/tools/run_info.py --run <run_id>
 python core/tools/digests.py --find <sha256-prefix>   # digest -> run/weights/evals
 python core/tools/experiments.py            # experiment ids (#1, #2, ...)
 python core/tools/experiments.py resolve 3  # "experiment 3" -> full name
+python core/tools/datasets.py list          # dataset version cards
 python core/tools/candidates.py              # the shortlist
 python core/tools/configs.py list
 python core/commands/sweep.py --config input/configs/base.yaml
@@ -324,7 +348,7 @@ make index                                  # regenerate output/INDEX.md
 tensorboard --logdir output/runs --port 6006
 ```
 
-Or `make train`, `make runs`, `make runs-all`, `make configs`, `make experiments`, `make index`,
+Or `make train`, `make runs`, `make runs-all`, `make configs`, `make experiments`, `make datasets`, `make index`,
 `make new-experiment`, `make new-benchmark`, `make sweep`, `make report`,
 `make gc-dry`, `make audit`, `make check`, `make status`, `make handoff`,
 `make test`, `make doctor`.

@@ -88,9 +88,16 @@ class Dataset(Protocol):
 - 数据集字节放在项目外（`DLEF_DATA_ROOT`）；项目只保存代码和小 manifest，不保存图片/表格副本。
 - split 必须物化；不允许在 `__iter__` 里随机划分。
 - split 是同一份 curated 数据的 membership 视图（sample id / 相对路径），不复制 train/val/test 数据目录。
+- split 版本按内容寻址：`$DLEF_DATA_ROOT/splits/<dataset>/<version>/<split>/<hex>.json`，
+  `split_id = sha256(canonical(dataset, dataset_version, split, role ids))`；
+  config 用 `data.split_version` 显式选择，loader 重新计算并校验 id，缺失/篡改
+  直接失败；`DataSpec.provenance.split_id` 与 `splits[role]` 把它写进 run 记录。
+  role 的 membership id 只哈希该 role 自身的 ids，改 train/val 不改变 test 的
+  `test_set_id`。
 - `DataSpec.version` 标识一个数据集版本（`<name>@<version>`）；run manifest 记录
   `role -> version` 与 `role -> data_spec_digest`（覆盖 splits/transform/provenance
-  的内容哈希），旧 run 不随新数据变化。
+  的内容哈希），旧 run 不随新数据变化。`make audit` 回查历史 run 的 split manifest
+  （缺失或 id 不匹配报 ERROR 并计数）。
 - train / eval transform 必须是两个独立声明。
 - 第一个 batch 必须通过 `DataSpec.schema` 校验（keys / dtype / shape）。
 - core 不关心 batch 的语义；只关心它是 typed mapping。

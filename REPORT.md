@@ -18,7 +18,7 @@
 - `make index` 生成 **output/INDEX.md 门面**（漏斗、实验表、最近 run、shortlist、claims、批准人），视图全部可重建，禁止手写。
 - 支持 **Claim / Markdown report**：报告里的数字可以反向解析到 eval record；test split 按 `test_set_id` 计数，重复访问标 `WARN`；跨 benchmark 标为不可比。
 - 项目模板 `templates/research-project/` 可以直接复制，**依赖 core 包，不复制 core**。
-- 测试：主套件 **103 个**；模板 smoke **76 个**（torch 环境全过）。
+- 测试：主套件 **103 个**；模板 smoke **90 个**（torch 环境全过）。
 - 真实跑通：CUDA AMP、2 进程 CPU DDP、subprocess sweep、模板 train/eval/sweep。
 
 ---
@@ -167,6 +167,7 @@ core ← adapters ← examples / templates
 
 - `EvalSpec`：checkpoint、split、metrics、aggregation、ci_method、test_access_policy、benchmark_id、test_set_id、save_predictions。
 - `EvalRecord`：eval_id、split、checkpoint_digest、data_version、data_digest、eval_spec_digest、metrics、predictions、test_access、benchmark_id、test_set_id。
+- split 版本：`data.split_version` 选择 `$DLEF_DATA_ROOT/splits/<dataset>/<version>/<split>/<split_id>.json`；`split_id` 是成员内容哈希，loader 校验，`make audit` 回查当前与历史 split manifest。
 - eval 是独立 run，`parent_run_id` 指回训练 run（gc 血缘闭包连带保护）；模板
   `eval.py` 默认保存逐 batch 预测到 `predictions/<eval_id>.jsonl`，
   `EvalRecord.predictions` 记相对路径（张量走 duck-typing `.tolist()`）。
@@ -683,6 +684,26 @@ run 目录写 `data_spec.json` 快照，EvalRecord 记 `data_digest`。模板
 数据集卡仍只放元数据，字节不进 git；同一版本只读，改数据必须新建版本。
 
 ADR：`docs/adr/0014-data-identity-and-card-verification.md`。
+
+### 8.14 split 内容寻址与数据集版本工具（Phase 2）
+
+split 也变成不可变版本：`$DLEF_DATA_ROOT/splits/<dataset>/<version>/<split>/
+<hex>.json`，`split_id = sha256(canonical(dataset, dataset_version, split, role
+ids))`。config 用 `data.split_version`（`sha256:<64 hex>`）显式选择；loader
+`load_split_version` 重算并校验 id 以及 dataset/version/split；`DataSpec`
+的 `splits[role]` 和 `provenance.split_id` 把 split 版本写入 run 记录，
+`make audit` 同时检查当前 split 和历史 run 引用的 split manifest（缺失或
+篡改 → ERROR 并写明影响 run 数）。物化 split 的 role membership id 只哈希该
+role 自己的 ids，改 train/val 不会改变 test 的 membership id / `test_set_id`。
+
+`core/tools/datasets.py`（`make datasets`）提供数据集版本生命周期：`create`
+把 curated 目录逐文件哈希成 `manifest.json` 并写 dataset card；`verify`
+逐文件复查（缺失/大小变化/哈希变化/未登记文件）；`diff` 比较 card 字段与
+文件增删改；`deprecate` 把卡片标为 `status: deprecated`（不删除，旧 run 仍
+有效，audit 给 WARN）；`split` 从 roles JSON 写 split 版本并打印 `split_id`。
+路径解析、清单 ID 校验与角色重叠/重复校验都在写入前完成。
+
+ADR：`docs/adr/0015-split-versions-and-dataset-tool.md`。
 
 ---
 

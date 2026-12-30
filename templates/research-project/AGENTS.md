@@ -139,9 +139,10 @@ core/                     # layer 2: project source
   config.py              # typed dataclass schema
   data/
     datasets/            # REPLACE: one file per dataset
-    splits.py            # split strategies (materialized indices)
+    splits.py            # split strategies + content-addressed split versions
     transforms/          # one file per transform
     paths.py             # $DLEF_DATA_ROOT + external layout
+    cards.py             # dataset card verification (manifest sha256)
     spec.py              # DataSpec + recipe digest
     loaders.py           # DataLoader assembly
     benchmark.py         # frozen test set + metric protocol -> benchmark id
@@ -175,6 +176,7 @@ core/                     # layer 2: project source
     sweep.py             # subprocess grid/random sweep
   tools/                 # generic maintenance utilities
     benchmark.py         # freeze / verify a benchmark manifest
+    datasets.py          # dataset + split versions: create/verify/list/diff/deprecate/split
     check.py             # initialization + phase gate
     audit_data.py        # data / split / leakage first pass
     configs.py           # list / validate experiment configs
@@ -239,6 +241,7 @@ If you rename `core`, update:
 | project-specific automation (acquisition, cleaning, query, export) | `scripts/` | no fixed structure; promote reusable logic |
 | transform | `core/data/transforms/<name>.py` | `data/build.py`, `DataConfig.validate` |
 | split strategy | `core/data/splits.py` | `SPLITTERS`, `DataConfig.validate` |
+| split version (materialized membership) | `$DLEF_DATA_ROOT/splits/<dataset>/<version>/<split>/<hex>.json` | `core/tools/datasets.py split --roles-json ...`; set `data.split_version` in config; `make audit` verifies |
 | model | `core/models/<name>.py` | `models/build.py`, `ModelConfig.validate` |
 | loss | `core/losses/<name>.py` | `losses/build.py`, `LossConfig.validate` |
 | optimizer / scheduler | `core/optimizers/<name>.py`, `core/schedulers/<name>.py` | matching `build.py` + config |
@@ -303,6 +306,10 @@ python core/tools/runs.py --experiment <name>
 python core/tools/run_info.py --run <run_id>
 python core/tools/digests.py --find <sha256-prefix>   # which run/weights/evals
 python core/tools/configs.py list
+python core/tools/datasets.py list         # dataset version cards
+python core/tools/datasets.py verify --name <name> --version <version>
+python core/tools/datasets.py split --name <name> --version <version> \
+  --split <split> --roles-json roles.json  # prints split_id for data.split_version
 python core/tools/variants.py configs      # declared variants per model.name
 python core/tools/variants.py runs         # observed structures + drift
 python core/commands/sweep.py --config input/configs/base.yaml
@@ -344,7 +351,13 @@ Replace or extend these component packages:
    - One dataset per file in `data/datasets/`; register it in `data/build.py`.
    - One transform per file in `data/transforms/`; register it in `data/build.py`.
    - `data/splits.py` materializes membership (`role -> indices`); loaders never
-     call `random_split`.
+     call `random_split`. Real splits are written as content-addressed manifests
+     (`write_split_version` / `core/tools/datasets.py split`) and selected by
+     `data.split_version`; `load_split_version` verifies the split id and
+     dataset/version/split match. Materialized split membership ids hash only
+     the role's own ids so changing train/val keeps `test_set_id` stable.
+   - `data/cards.py` verifies the dataset card + manifest hash; `build_dataset`
+     calls `verify_dataset_card` before constructing anything.
    - Each dataset builder returns a `DataBundle(dataset=..., spec=DataSpec(...))`.
    - `DataSpec` carries name, version, schema, splits, transform and provenance.
    - Dataset bytes live outside the repo under `$DLEF_DATA_ROOT`; resolve them
@@ -356,7 +369,8 @@ Replace or extend these component packages:
      metric protocol` into a benchmark id; the config pins benchmark versions.
    - Batch is a `Mapping[str, Any]`; collate/batching belongs in `data/loaders.py`.
    - Data is an ablation axis: `data.name`, `data.version`, `data.split`,
-     `data.train_transform`, `data.eval_transform` are config-selected.
+     `data.split_version`, `data.train_transform`, `data.eval_transform` are
+     config-selected.
 
 2. `core/models/`
    - One file per architecture.
@@ -429,8 +443,10 @@ The template is config-driven:
 - `core/task.py` stays unchanged.
 
 Data rule: **new data or a new split is a new run.** The loader records the
-materialized `DataSpec.version` in the run manifest; never re-split at runtime
-and never overwrite a previous split or dataset version. Old runs stay valid.
+dataset version (`data_versions`), the split id (`data_spec.json`
+provenance), and the `DataSpec` content hash (`data_digests`) in the run
+manifest; never re-split at runtime and never overwrite a previous split or
+dataset version. Old runs stay valid.
 
 Benchmark rule: **the test set + eval transform + metric protocol are frozen
 together.** If any of them changes, create a new benchmark manifest/version;
@@ -513,6 +529,10 @@ only. Report the comparison through `dlef compare` / `dlef report`.
   fix the data under a new version and a new card. Runs record both the version
   label (`data_versions`) and the `DataSpec` content hash (`data_digests` +
   `data_spec.json`).
+- **Split versions are immutable too.** `data.split_version` selects a
+  content-addressed split manifest; changing split membership means writing a
+  new split version (`datasets.py split`) and a new config/run, not editing an
+  existing manifest or split code under the same version.
 - Builders receive config objects; `task.py`, `data/build.py` and `core/commands/`
   only wire. They do not read environment-specific overrides.
 - Use nested dataclasses (`data`, `model`, `optim`, ...) for real projects.
@@ -943,6 +963,8 @@ Do not edit the installed `dlef` package in place.
 - Do not overwrite data under an existing dataset version or bypass its card;
   create a new version + card instead. Do not edit `data_spec.json` /
   `data_digests` in a completed run.
+- Do not edit a split manifest in place or point old configs at a new
+  `split_version`; write a new split version and create a new run/config.
 - Do not add ad-hoc scripts to `core/commands/`; `core/commands/` is only train/eval/sweep.
 - Project-specific automation goes under `scripts/` (intentionally unstructured).
   `core/tools/` is only for the template's generic maintenance utilities.

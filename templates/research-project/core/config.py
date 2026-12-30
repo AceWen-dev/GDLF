@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -13,6 +14,9 @@ class DataConfig(ConfigSchema):
     version: str = "synthetic"
     seed: int = 7
     split: str = "holdout"
+    # Materialized split version id ("sha256:<64 hex>"); empty means the builder's
+    # built-in deterministic splitter (synthetic placeholder only).
+    split_version: str = ""
     n_train: int = 512
     n_val: int = 128
     n_test: int = 128
@@ -30,6 +34,12 @@ class DataConfig(ConfigSchema):
             raise ConfigError("data.seed must be >= 0")
         if self.split not in {"holdout"}:
             raise ConfigError(f"unknown data.split: {self.split!r}")
+        if self.split_version and not re.fullmatch(
+            r"sha256:[0-9a-f]{64}", self.split_version
+        ):
+            raise ConfigError(
+                "data.split_version must be a split_id like sha256:<64 hex>"
+            )
         if self.train_transform not in {"identity"}:
             raise ConfigError(
                 f"unknown data.train_transform: {self.train_transform!r}"

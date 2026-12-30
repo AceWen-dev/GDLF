@@ -97,9 +97,16 @@ class CardAuditTests(unittest.TestCase):
             os.environ["DLEF_DATA_ROOT"] = self._old_root
         self._tmp.cleanup()
 
-    def _config(self, *, name="ds", version="v1", init="") -> SimpleNamespace:
+    def _config(
+        self, *, name="ds", version="v1", init="", split_version=""
+    ) -> SimpleNamespace:
         return SimpleNamespace(
-            data=SimpleNamespace(name=name, version=version),
+            data=SimpleNamespace(
+                name=name,
+                version=version,
+                split="holdout",
+                split_version=split_version,
+            ),
             model=SimpleNamespace(init_checkpoint=init),
         )
 
@@ -156,6 +163,95 @@ class CardAuditTests(unittest.TestCase):
         )
         self.assertEqual(errors, [])
         self.assertTrue(any("ds@v1" in item for item in warnings), warnings)
+
+    def test_current_split_version_is_checked(self) -> None:
+        card = self.root / "input" / "datasets" / "ds" / "v1.yaml"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("name: ds\nversion: v1\n", encoding="utf-8")
+        from core.data.splits import write_split_version
+
+        path, payload = write_split_version(
+            dataset="ds",
+            dataset_version="v1",
+            split="holdout",
+            roles={"train": ["a"], "test": ["b"]},
+        )
+        errors: list[str] = []
+        warnings: list[str] = []
+        audit_data._audit_cards(
+            self._config(split_version=payload["split_id"]),
+            errors,
+            warnings,
+            input_root=self.root,
+        )
+        self.assertEqual(errors, [], warnings)
+
+        missing = self._config(split_version="sha256:" + "0" * 64)
+        errors, warnings = [], []
+        audit_data._audit_cards(
+            missing, errors, warnings, input_root=self.root
+        )
+        self.assertTrue(any("split version check failed" in item for item in errors))
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["roles"]["train"] = ["c"]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        errors, warnings = [], []
+        audit_data._audit_cards(
+            self._config(split_version=payload["split_id"]),
+            errors,
+            warnings,
+            input_root=self.root,
+        )
+        self.assertTrue(any("split manifest id mismatch" in item for item in errors))
+
+    def test_historical_run_split_drift_is_detected(self) -> None:
+        from core.data.splits import write_split_version
+
+        _, payload = write_split_version(
+            dataset="ds",
+            dataset_version="v1",
+            split="holdout",
+            roles={"train": ["a"], "test": ["b"]},
+        )
+        run_dir = self.root / "runs" / "p" / "e" / "r1"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "data_spec.json").write_text(
+            json.dumps(
+                {
+                    "train": {
+                        "name": "ds",
+                        "version": "ds@v1",
+                        "provenance": {
+                            "split_id": payload["split_id"],
+                            "split": "holdout",
+                        },
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        errors: list[str] = []
+        warnings: list[str] = []
+        audit_data._audit_run_split_versions(self.root / "runs", errors, warnings)
+        self.assertEqual(errors, [], warnings)
+
+        split_file = (
+            self.root
+            / "data"
+            / "splits"
+            / "ds"
+            / "v1"
+            / "holdout"
+            / (payload["split_id"].split(":", 1)[1] + ".json")
+        )
+        split_file.unlink()
+        errors, warnings = [], []
+        audit_data._audit_run_split_versions(self.root / "runs", errors, warnings)
+        self.assertTrue(
+            any("split manifest missing" in item and "used by 1 run(s)" in item for item in errors),
+            errors,
+        )
 
     def test_historical_run_detects_manifest_drift(self) -> None:
         manifest_file = self.root / "data" / "curated" / "ds" / "v1" / "manifest.json"

@@ -9,6 +9,7 @@ core/tools/
   check.py       # initialization + phase gate
   audit_data.py  # provenance cards + data/split/leakage first pass
   configs.py     # list / validate experiment configs
+  datasets.py    # dataset + split versions: create / verify / list / diff / deprecate / split
   new_experiment.py  # create a variant from base.yaml
   new_benchmark.py   # freeze a named benchmark manifest
   status.py      # one-screen status / handoff

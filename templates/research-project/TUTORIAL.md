@@ -99,10 +99,12 @@ python -c "import dlef, torch; print('ok')"
 $DLEF_DATA_ROOT/
   raw/<source>/...
   curated/<dataset>/<version>/...
-  splits/<dataset>/<version>/<split>.json
+  splits/<dataset>/<version>/<split>/<split_id>.json
 ```
 
 `core/data/paths.py` 负责解析这些路径；config 只写逻辑名字和版本，不写绝对路径。
+split 版本按内容寻址（`split_id = sha256(dataset, dataset_version, split, role ids)`），
+用 `core/tools/datasets.py split` 生成，再在 config 里写 `data.split_version`。
 
 ---
 
@@ -270,6 +272,12 @@ input/configs/
   manifest 哈希，不一致直接失败；run 里同时记 `data_versions` 和
   `data_digests`（DataSpec 内容哈希）+ `data_spec.json` 快照。**同一版本
   的数据只读，改数据必须新建版本 + 新卡片**；
+- 数据集版本生命周期用 `core/tools/datasets.py`：`create`（扫描 curated 目录
+  写 manifest + card）、`verify`、`list`、`diff`、`deprecate`、`split`
+  （从 roles JSON 写 split 版本并打印 `split_id`）；
+- train/val/test 划分是独立的不可变 split 版本：config 的
+  `data.split_version` 写 `sha256:...`；loader 校验 split_id 和
+  dataset/version/split，改划分必须写新 split 版本，不能原地改；
 - 所有影响行为的选项都进 typed config，unknown key 报错；
 - `output_root` 是 **workspace path**（默认 `output`），控制
   runs/sweeps 写到哪里；相对路径相对项目根。它不是实验变量，

@@ -32,11 +32,14 @@ def make_spec(
     transform_name: str,
     n: int,
     splits: Mapping[str, str],
+    *,
+    split_id: str = "",
 ) -> DataSpec:
     recipe = {
         "dataset": config.name,
         "dataset_version": config.version,
         "split": config.split,
+        "split_version": getattr(config, "split_version", ""),
         "role": role,
         "data_seed": config.seed,
         "n": n,
@@ -56,6 +59,8 @@ def make_spec(
             "recipe": recipe,
             "recipe_digest": digest,
             "role": role,
+            "split": config.split,
             "data_seed": config.seed,
+            "split_id": split_id,
         },
     )

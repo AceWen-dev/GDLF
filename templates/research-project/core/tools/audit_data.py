@@ -46,7 +46,8 @@ ensure_core()
 from dlef.config import ConfigError, load_config  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
 from core.data import cards as data_cards, make_loader  # noqa: E402
-from core.data.paths import data_root  # noqa: E402
+from core.data.paths import data_root, split_version_path  # noqa: E402
+from core.data.splits import load_split_manifest, load_split_version  # noqa: E402
 
 ROLES = ("train", "val", "test")
 
@@ -226,6 +227,21 @@ def _audit_cards(
         warnings.append(check.message)
     elif check.status != data_cards.OK:
         errors.append(check.message)
+    elif str(check.card.get("status", "active")) == "deprecated":
+        warnings.append(
+            f"dataset {config.data.name}@{config.data.version} is deprecated; "
+            "use an active version for new runs"
+        )
+
+    if str(getattr(config.data, "split_version", "") or ""):
+        try:
+            load_split_version(config.data)
+        except RuntimeError:
+            warnings.append(
+                "DLEF_DATA_ROOT not set; skipped split version manifest check"
+            )
+        except (OSError, ValueError) as exc:
+            errors.append(f"split version check failed: {exc}")
 
     init = str(getattr(config.model, "init_checkpoint", "") or "")
     if not init:
@@ -289,6 +305,77 @@ def _audit_run_data_versions(
         )
 
 
+def _audit_run_split_versions(
+    runs_root: Path,
+    errors: list[str],
+    warnings: list[str],
+) -> None:
+    """Historical runs that pinned a split_version must still resolve to it."""
+
+    if not runs_root.is_dir():
+        return
+    refs: Counter[tuple[str, str, str, str]] = Counter()
+    for spec_path in runs_root.rglob("data_spec.json"):
+        try:
+            payload = json.loads(spec_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        for spec in payload.values():
+            if not isinstance(spec, dict):
+                continue
+            provenance = spec.get("provenance")
+            if not isinstance(provenance, dict):
+                continue
+            split_id = str(provenance.get("split_id", "") or "")
+            if not split_id:
+                continue
+            dataset = str(spec.get("name", "") or "")
+            version_text = str(spec.get("version", "") or "")
+            if "@" in version_text:
+                name, _, version = version_text.partition("@")
+                dataset = dataset or name
+            else:
+                version = version_text
+            recipe = provenance.get("recipe")
+            split = str(provenance.get("split", "") or "") or (
+                str(recipe.get("split", "") or "")
+                if isinstance(recipe, dict)
+                else ""
+            )
+            if not dataset or not version or not split:
+                continue
+            refs[(dataset, version, split, split_id)] += 1
+    if not refs:
+        return
+    try:
+        data_root()
+    except RuntimeError:
+        warnings.append(
+            "DLEF_DATA_ROOT not set; skipped historical split manifest checks"
+        )
+        return
+    for (dataset, version, split, split_id), count in sorted(refs.items()):
+        path = split_version_path(dataset, version, split, split_id)
+        if not path.is_file():
+            errors.append(
+                f"split manifest missing for {dataset}@{version}/{split} "
+                f"{split_id} (used by {count} run(s))"
+            )
+            continue
+        try:
+            payload = load_split_manifest(path)
+        except ValueError as exc:
+            errors.append(f"{exc} (used by {count} run(s))")
+            continue
+        if str(payload.get("split_id", "")) != split_id:
+            errors.append(
+                f"split manifest {path} has id {payload.get('split_id')!r}, "
+                f"expected {split_id} (used by {count} run(s))"
+            )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -343,6 +430,7 @@ def main() -> int:
     # iteration, so a missing card is never buried under batch statistics.
     _audit_cards(config, errors, warnings)
     _audit_run_data_versions(Path(args.runs), errors, warnings)
+    _audit_run_split_versions(Path(args.runs), errors, warnings)
 
     results: dict[str, Any] = {}
     try:

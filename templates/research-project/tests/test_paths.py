@@ -12,6 +12,7 @@ try:
         data_root,
         split_dir,
         split_manifest_path,
+        split_version_path,
     )
 
     PATHS_AVAILABLE = True
@@ -43,6 +44,12 @@ class DataPathTests(unittest.TestCase):
                 self.assertEqual(
                     split_manifest_path("mydata", "v1", "train"),
                     root / "splits" / "mydata" / "v1" / "train.json",
+                )
+                self.assertEqual(
+                    split_version_path(
+                        "mydata", "v1", "fivefold", "sha256:" + "a" * 64
+                    ),
+                    root / "splits" / "mydata" / "v1" / "fivefold" / f"{'a' * 64}.json",
                 )
 
 

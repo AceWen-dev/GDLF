@@ -554,15 +554,30 @@ export DLEF_DATA_ROOT=/path/to/datasets
 $DLEF_DATA_ROOT/
   raw/<source>/...
   curated/<dataset>/<version>/...
-  splits/<dataset>/<version>/<split>.json
+  splits/<dataset>/<version>/<split>/<split_id>.json
 ```
 
 `core/data/paths.py` 负责解析这些路径；真实 dataset builder 用
-`curated_dir(config.name, config.version)` 和
-`split_manifest_path(config.name, config.version, split)`。项目里只放代码和
+`curated_dir(config.name, config.version)` 和 `split_version_path(...)`
+（旧的 `split_manifest_path(...)` 保留给未版本化的 split）。项目里只放代码和
 小 manifest。split 文件只存 membership（sample id 或相对路径），不复制
 `train/` / `val/` / `test/` 三份图片。这样一份 curated 数据可以服务多个
 split，也不会把项目目录撑乱。
+
+数据集版本和 split 版本用 `core/tools/datasets.py` 管理：`create` 扫描 curated
+目录生成 `manifest.json`（逐文件 bytes + sha256）和 dataset card；`verify`
+逐文件复查；`diff` 比较两个版本；`deprecate` 把 card 标成 deprecated（不删除、
+不破坏旧 run）；`split` 从 roles JSON 写不可变的 split manifest 并打印
+`split_id`。split_id 是数据集名、版本、split 名与各 role 成员列表的内容哈希；
+config 里用 `data.split_version` 显式选择，loader 加载时重新计算并校验，改划分
+必须写新 split 版本。
+
+```bash
+python core/tools/datasets.py create --name frames --version 2026-12-30.1 \
+  --rows 3206 --source "curated export" --split-counts train=2044,val=205,test=746
+python core/tools/datasets.py split --name frames --version 2026-12-30.1 \
+  --split fivefold --roles-json roles.json
+```
 
 `data.seed` 控制数据内容，顶层 `seed` 控制 run；改训练 seed 不应改变
 test membership。
