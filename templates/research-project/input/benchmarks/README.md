@@ -9,6 +9,11 @@ python core/tools/benchmark.py create \
 ```
 
 Commit the manifest. Treat it as immutable: if the test membership, labels,
-eval transform or metric protocol changes, create a new benchmark file/version
-(do not edit the old one). `eval.py --split test` verifies the manifest before
-running.
+eval transform, metric protocol or evaluator implementation code changes,
+create a new benchmark file/version (do not edit the old one). The manifest
+records `transform_digest` and `metric_digests` (source hashes of the eval
+transform and metric implementations, including project-local imports), so
+changing code without bumping a version string changes `benchmark_id`.
+`make check` / `make audit` report source drift, and `eval.py --split test`
+verifies the manifest before running. Old manifests without digest fields
+still load for history, but must be re-frozen before new test evals.

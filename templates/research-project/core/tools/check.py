@@ -32,11 +32,18 @@ from dlef.benchmark import BenchmarkSpec  # noqa: E402
 from dlef.config import ConfigError, load_config  # noqa: E402
 from dlef.run import RunStore  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
-from core.data.build import DATASETS, TRANSFORMS  # noqa: E402
+from core.data.build import (  # noqa: E402
+    DATASETS,
+    TRANSFORMS,
+    transform_source_digest,
+)
 from core.data.splits import SPLITTERS  # noqa: E402
 from core.experiments import ExperimentError, ExperimentRegistry  # noqa: E402
 from core.losses.build import BUILDERS as LOSSES  # noqa: E402
-from core.metrics.build import BUILDERS as METRICS  # noqa: E402
+from core.metrics.build import (  # noqa: E402
+    BUILDERS as METRICS,
+    metric_source_digests,
+)
 from core.models.build import BUILDERS as MODELS  # noqa: E402
 from core.optimizers.build import BUILDERS as OPTIMIZERS  # noqa: E402
 from core.schedulers.build import BUILDERS as SCHEDULERS  # noqa: E402
@@ -240,6 +247,46 @@ def _check_benchmark(
         primary = _get(brief, ("primary_metric",))
         if primary not in spec.metrics:
             errors.append(f"benchmark.metrics does not contain {primary!r}")
+        expected_metrics = {
+            name: config.schema.benchmark.metric_versions[name]
+            for name in config.schema.metrics
+            if name in config.schema.benchmark.metric_versions
+        }
+        if dict(spec.metrics) != expected_metrics:
+            errors.append(
+                "benchmark.metrics differs from config.metrics / "
+                "config.benchmark.metric_versions; create a new benchmark manifest"
+            )
+        if not spec.transform_digest or not spec.metric_digests:
+            errors.append(
+                f"benchmark {spec.name!r} has no source digests; re-freeze it with "
+                "core/tools/benchmark.py create (new benchmark file)"
+            )
+        else:
+            try:
+                current_transform = transform_source_digest(
+                    config.schema.data.eval_transform
+                )
+                current_metrics = metric_source_digests(config.schema.metrics)
+            except ValueError as exc:
+                errors.append(f"benchmark source digest failed: {exc}")
+            else:
+                if spec.transform_digest != current_transform:
+                    errors.append(
+                        "benchmark eval transform source changed "
+                        f"({spec.transform_digest[:19]}... -> "
+                        f"{current_transform[:19]}...); create a new benchmark manifest"
+                    )
+                if dict(spec.metric_digests) != current_metrics:
+                    changed = sorted(
+                        name
+                        for name in set(spec.metric_digests) | set(current_metrics)
+                        if spec.metric_digests.get(name) != current_metrics.get(name)
+                    )
+                    errors.append(
+                        f"benchmark metric source changed for {changed}; "
+                        "create a new benchmark manifest"
+                    )
     label_version = _get(brief, ("benchmark", "label_version"))
     if not _placeholder(label_version) and label_version != spec.label_version:
         errors.append(

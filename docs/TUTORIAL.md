@@ -648,7 +648,7 @@ def make_loaders(config, seed, *, distributed=False):
 ### benchmark 固定测试集
 
 benchmark = 测试集 membership + 标签版本 + eval transform + 指标实现/聚合/
-阈值。把这份 manifest 冻结并提交：
+阈值 + eval transform/指标实现源码哈希。把这份 manifest 冻结并提交：
 
 ```bash
 python core/tools/benchmark.py create \
@@ -670,8 +670,12 @@ python core/commands/eval.py \
 ```
 
 - `test_set_id` 用于 test access 计数，改 eval transform 不会重置；
-- `benchmark_id` 用于比较，改测试集/指标/eval transform 都会产生新 id；
-- 旧 benchmark 不覆盖；要改 test 就新建 `v2`，报告里两个 benchmark 不合并排名。
+- `benchmark_id` 用于比较，改测试集/指标/eval transform 或它们的实现源码
+  （包括项目内 import 的 helper）都会产生新 id：manifest 里记录
+  `transform_digest` / `metric_digests`（`core/source_digest.py` 计算），
+  `make check` / `make audit` 会报源码漂移，`eval.py` 会拒绝旧 manifest；
+- 旧 benchmark 不覆盖；要改 test 或改评测代码就新建 `v2`（重新 freeze），
+  报告里两个 benchmark 不合并排名。
 
 ### models/
 

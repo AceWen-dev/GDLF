@@ -380,6 +380,7 @@ test 只能通过冻结的 benchmark 访问。benchmark 的组成是：
 
 ```text
 test membership + labels + eval transform + metric protocol
++ eval transform / metric 实现源码哈希
 ```
 
 冻结一次并提交小 manifest：
@@ -414,8 +415,11 @@ python core/tools/digests.py --find <checkpoint-digest-prefix>
 
 规则：
 
-- test membership、label version、eval transform、metric protocol 任一变化，
-  就是新的 benchmark；不要改旧 manifest；
+- test membership、label version、eval transform、metric protocol、或
+  eval transform/metric 实现源码（含项目内被 import 的 helper）任一变化，
+  就是新的 benchmark；不要改旧 manifest；`make check` / `make audit` 会比较
+  冻结 manifest 里的 `transform_digest` / `metric_digests` 与当前源码并报
+  drift，用 `core/tools/benchmark.py create` 重新冻结一个新的 benchmark；
 - 只在同一个 `benchmark_id` 内比较数字；
 - test 访问次数按 `test_set_id` 计数，重复访问会 `WARN`；
 - 不要在 test 上选模型或调参。

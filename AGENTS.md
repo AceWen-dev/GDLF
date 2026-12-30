@@ -72,8 +72,9 @@ Do **not** modify `dlef/` for project-specific needs.
 12. **Project code never goes into `dlef/`.** If it is reusable across projects,
     it belongs in `adapters/`; otherwise it stays in the project.
 13. **A benchmark is frozen.** Test membership + labels + eval transform +
-    metric protocol are one `benchmark_id`; changing any of them creates a new
-    benchmark. Compare numbers only within the same `benchmark_id`.
+    metric protocol + implementation source digests are one `benchmark_id`;
+    changing any of them creates a new benchmark. Compare numbers only within
+    the same `benchmark_id`.
 14. **Config is the single declaration of choices.** Every behavior-affecting
     knob/selector is a typed config field; builders receive config instead of
     branching on names. The run manifest records config digest, config source
@@ -424,6 +425,10 @@ Metric:
 - Use `TorchMetric` or a custom `Metric` with `update` / `compute` / `reset`.
 - Metric implementations do not know the split; `EvalSpec` binds it.
 - Add a golden test: a known tiny input gives a known value.
+- The template pins eval transform / metric implementation source into
+  `BenchmarkSpec.transform_digest` / `metric_digests` (via
+  `core/source_digest.py`); editing evaluator code changes `benchmark_id`, so
+  re-freeze a new benchmark manifest instead of editing an old one.
 
 ---
 
@@ -448,8 +453,8 @@ Metric:
 - Training eval is for model selection. Final evaluation is a separate run and
   must use a frozen benchmark. Eval runs set `parent_run_id` to the training
   run they evaluated, so lineage/gc closure reaches the training run too.
-- `EvalRecord` carries split, checkpoint digest, data version, eval spec digest,
-  metrics, test access, `benchmark_id` and `test_set_id`. With
+- `EvalRecord` carries split, checkpoint digest, data version, data digest,
+  eval spec digest, metrics, test access, `benchmark_id` and `test_set_id`. With
   `EvalSpec.save_predictions`, the runner writes per-batch
   `predictions/<eval_id>.jsonl` into the eval run and records the relative path;
   the flag is covered by the eval spec digest.
@@ -534,7 +539,7 @@ Every project should have:
 - a smoke test that runs 1–2 steps on tiny data;
 - a shape/contract test for data/model/loss/metric;
 - a benchmark identity test: test membership stable across train changes,
-  benchmark id changes with membership/metric protocol;
+  benchmark id changes with membership/metric protocol/evaluator source;
 - a config-contract test: every selector in the config resolves to a builder;
 - a command-surface test: `core/commands/` stays train/eval/sweep only;
 - a golden metric test;
@@ -606,6 +611,7 @@ A project task is done when:
 - `docs/adr/0013-experiment-ids.md` — append-only numeric experiment ids for short human/agent references.
 - `docs/adr/0014-data-identity-and-card-verification.md` — hashed DataSpec identity, `data_digests`/`data_spec.json`, fail-fast dataset card verification.
 - `docs/adr/0015-split-versions-and-dataset-tool.md` — content-addressed split versions (`data.split_version`) and the `datasets.py` lifecycle tool.
+- `docs/adr/0016-benchmark-source-digests.md` — `benchmark_id` pins eval transform/metric implementation source digests.
 - `examples/torch_regression/` — a complete torch + sweep example.
 
 If a requirement is genuinely ambiguous, ask the human once, then follow the

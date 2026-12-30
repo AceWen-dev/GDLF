@@ -1,11 +1,14 @@
 {
   "aggregation": "mean",
-  "benchmark_id": "sha256:647b946221bfee66ff26b0798fc9f509309828a898b992baa62c2a55c63f3abe",
+  "benchmark_id": "sha256:3d392918cd4a8013f46d51e3f2324a1ba6043001c053aa697c15002de663bfae",
   "dataset": "regression",
   "dataset_version": "synthetic",
   "evaluator_version": "1",
   "label_version": "v1",
   "membership_digest": "holdout@0fc4583847e5e151/test",
+  "metric_digests": {
+    "mae": "sha256:0162547e6c3d0fe4a7f52ef4c430d24b7c376e98bfe725678b9655441e519b65"
+  },
   "metrics": {
     "mae": "v1"
   },
@@ -13,5 +16,6 @@
   "split": "test",
   "test_set_id": "sha256:e505e17ed9f245463443c1742f6857925385a0973e398b12ccfe45144d774c0a",
   "thresholds": {},
-  "transform": "identity"
+  "transform": "identity",
+  "transform_digest": "sha256:16e7a808d79be65bf785a8ed2fe787a37f7239de02ac558a2d0624590333cb9a"
 }

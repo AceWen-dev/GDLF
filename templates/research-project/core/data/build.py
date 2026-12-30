@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Callable
 
 from ..config import DataConfig
+from ..source_digest import source_digest
 from .cards import verify_dataset_card
 from .datasets.regression import build_regression
 from .loaders import build_loader
@@ -30,14 +31,23 @@ TRANSFORMS: dict[str, TransformBuilder] = {
 }
 
 
-def build_transform(name: str) -> Transform:
+def _transform_builder(name: str) -> TransformBuilder:
     try:
-        builder = TRANSFORMS[name]
+        return TRANSFORMS[name]
     except KeyError as exc:
         raise ValueError(
             f"unknown transform: {name!r}; available: {sorted(TRANSFORMS)}"
         ) from exc
-    return builder()
+
+
+def build_transform(name: str) -> Transform:
+    return _transform_builder(name)()
+
+
+def transform_source_digest(name: str) -> str:
+    """Content digest of the transform implementation selected by ``name``."""
+
+    return source_digest(_transform_builder(name))
 
 
 def build_dataset(

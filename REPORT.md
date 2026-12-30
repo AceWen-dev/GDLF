@@ -18,7 +18,7 @@
 - `make index` 生成 **output/INDEX.md 门面**（漏斗、实验表、最近 run、shortlist、claims、批准人），视图全部可重建，禁止手写。
 - 支持 **Claim / Markdown report**：报告里的数字可以反向解析到 eval record；test split 按 `test_set_id` 计数，重复访问标 `WARN`；跨 benchmark 标为不可比。
 - 项目模板 `templates/research-project/` 可以直接复制，**依赖 core 包，不复制 core**。
-- 测试：主套件 **103 个**；模板 smoke **90 个**（torch 环境全过）。
+- 测试：主套件 **105 个**；模板 smoke **99 个**（torch 环境全过）。
 - 真实跑通：CUDA AMP、2 进程 CPU DDP、subprocess sweep、模板 train/eval/sweep。
 
 ---
@@ -172,7 +172,7 @@ core ← adapters ← examples / templates
   `eval.py` 默认保存逐 batch 预测到 `predictions/<eval_id>.jsonl`，
   `EvalRecord.predictions` 记相对路径（张量走 duck-typing `.tolist()`）。
 - `core/tools/digests.py --find <prefix>`：digest → run + 权重文件 + 引用它的 eval。
-- `BenchmarkSpec`：test set（dataset + version + membership + label version）+ eval transform + metric versions + aggregation + thresholds + evaluator version。
+- `BenchmarkSpec`：test set（dataset + version + membership + label version）+ eval transform + metric versions + aggregation + thresholds + evaluator version，可选 `transform_digest` + `metric_digests`（实现源码内容哈希，进入 `benchmark_id`）。
 - `test_set_id` 用于防泄漏和 test access；`benchmark_id` 用于可比性；只有同一个 `benchmark_id` 的 eval 才能直接比较。
 - `compare` 从 eval records 生成对比表，跨 benchmark 会提示不可比。
 - test split 每次 eval 都按 `test_set_id` 写入 `TestAccessLog`；report 里访问次数 > 1 标 `WARN`。
@@ -704,6 +704,28 @@ role 自己的 ids，改 train/val 不会改变 test 的 membership id / `test_s
 路径解析、清单 ID 校验与角色重叠/重复校验都在写入前完成。
 
 ADR：`docs/adr/0015-split-versions-and-dataset-tool.md`。
+
+### 8.15 benchmark_id 纳入评测实现源码哈希（Phase 3）
+
+`BenchmarkSpec` 新增可选 `transform_digest` 与 `metric_digests`：存在时进入
+`benchmark_id` 的 canonical payload；`metric_digests` 的 key 必须与 `metrics`
+一致，且同时要求 `transform_digest`。旧 manifest 没有这两个字段时仍按旧公式
+计算 id（历史记录可读）；当前构建器总是填它们。
+
+模板 `core/source_digest.py` 计算源码内容哈希：从实现函数所在文件出发，沿
+AST 解析 `import`/`from ... import` 递归收集项目根下可达的本地模块（相对 import
+与落在项目根内的绝对 import），忽略第三方包与 DLEF adapter；哈希内容为相对路径
++ 文件字节的 canonical digest，跨 checkout 稳定；源码缺失/无法解析直接失败。
+`build_benchmark` 用它填充 `transform_digest`（`data.eval_transform`）和
+`metric_digests`（`config.metrics`），因此改了 metric/transform 实现即使不改
+版本号字符串，`benchmark_id` 也会变；`eval.py` / `benchmark.py verify` 拒绝旧
+manifest。`make check` 的 `_check_benchmark` 与 `make audit` 的
+`_audit_benchmark_sources` 比较冻结 manifest 的哈希与当前源码，报 drift 并提示
+重建新 benchmark。`test_set_id` 不含源码哈希，改 evaluator 代码不重置 test
+access 计数。模板冻结的 `input/benchmarks/synthetic-test-v1.json` 已重新生成并带
+源码哈希，测试断言它与当前源码一致。
+
+ADR：`docs/adr/0016-benchmark-source-digests.md`。
 
 ---
 

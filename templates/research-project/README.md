@@ -257,8 +257,9 @@ A benchmark is the unit of comparison:
 
 ```text
 benchmark = test membership + labels
-          + eval transform
-          + metric implementation/version + aggregation + thresholds
+          + eval transform (+ source digest)
+          + metric implementation/version (+ source digest)
+          + aggregation + thresholds
 ```
 
 Freeze it once and commit the small manifest:
@@ -290,10 +291,17 @@ predictions by default (`predictions/<eval_id>.jsonl`; disable with
 python core/tools/digests.py --find <checkpoint-digest-prefix>
 ```
 
-If the test membership, labels, eval transform or metric protocol changes, the
-benchmark id changes. Create a new benchmark file; do not edit or overwrite the
-old one. Old runs keep their original benchmark id, and `dlef compare` warns
-when records come from different benchmarks.
+If the test membership, labels, eval transform, metric protocol or evaluator
+code changes, the benchmark id changes. `build_benchmark` records
+`transform_digest` and `metric_digests` (content hashes of the implementation
+modules plus project-local imports, via `core/source_digest.py`), so editing
+`core/metrics/mae.py` or a transform without bumping a version string still
+produces a new id. `make check` and `make audit` compare the frozen manifest's
+digests with current source and report drift; `eval.py` rejects an old
+manifest. Create a new benchmark file; do not edit or overwrite the old one.
+Old manifests without digest fields still load for historical records, but
+re-freeze them before new test evals. Old runs keep their original benchmark
+id, and `dlef compare` warns when records come from different benchmarks.
 
 The template config has `data.seed` (dataset content) separate from the
 top-level `seed` (run seed), so changing the training seed does not move the

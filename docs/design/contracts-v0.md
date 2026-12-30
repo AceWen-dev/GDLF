@@ -110,6 +110,7 @@ class Dataset(Protocol):
 test_set_id   = dataset + split membership digest
 benchmark_id  = test_set_id + label version + eval transform + metric versions
               + aggregation + thresholds + evaluator version
+              + transform_digest + metric_digests   # 存在时
 ```
 
 约束：
@@ -117,6 +118,13 @@ benchmark_id  = test_set_id + label version + eval transform + metric versions
 - `test_set_id` 用于防泄漏和 test access 计数；只改标签版本、eval transform 或指标不应重置访问计数。
 - `benchmark_id` 用于比较；只有相同 `benchmark_id` 的 EvalRecord 才能直接放在一张表里。
 - 改测试集、标签、eval transform、指标实现/聚合/阈值、评测代码版本 → 新 benchmark。
+- `BenchmarkSpec.transform_digest` / `metric_digests` 是 eval transform 与各指标实现
+  的源码内容哈希（模板用 `core/source_digest.py`：实现文件 + 项目内可达 import
+  模块，稳定哈希相对路径 + 字节）；两者可选，存在时进入 `benchmark_id`，且
+  `metric_digests` 的 key 必须与 `metrics` 完全一致。旧 manifest 没有这两个字段时
+  仍按旧公式计算 `benchmark_id` 以便读取历史记录；当前构建器总是写入它们，因此
+  用旧 manifest 评测新代码会被拒绝（需新建 benchmark）。
+- `make check` / `make audit` 用当前源码哈希核验冻结 manifest，漂移报错并提示重建。
 - benchmark manifest 是小型 JSON，应随项目提交；测试数据实体仍在 `DLEF_DATA_ROOT`。
 - 构建 membership、查重、group/time/label 泄漏检查属于数据层；core 只拥有 id 和审计字段。
 
@@ -693,7 +701,7 @@ output 里一个文件的位置由**它从哪来**决定，不是由它讲什么
 10. **Tracker**：只是索引；RunStore 是 canonical。
 11. **Core purity**：core 无领域词；领域代码只在 adapter。
 12. **First-class**：每个 contract 都有 schema、registry name、contract test。
-13. **Benchmark**：test membership + labels + eval transform + metric protocol 冻结；只有相同 `benchmark_id` 才可直接比较。
+13. **Benchmark**：test membership + labels + eval transform + metric protocol + 实现源码哈希冻结；只有相同 `benchmark_id` 才可直接比较。
 
 ---
 

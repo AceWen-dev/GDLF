@@ -54,6 +54,52 @@ class BenchmarkIdentityTests(unittest.TestCase):
         self.assertNotEqual(base.test_set_id, membership.test_set_id)
         self.assertNotEqual(base.benchmark_id, membership.benchmark_id)
 
+    def test_source_digests_change_benchmark_id_only(self) -> None:
+        base = benchmark(
+            transform_digest="sha256:" + "1" * 64,
+            metric_digests={"mae": "sha256:" + "2" * 64},
+        )
+        new_transform = benchmark(
+            transform_digest="sha256:" + "3" * 64,
+            metric_digests={"mae": "sha256:" + "2" * 64},
+        )
+        new_metric = benchmark(
+            transform_digest="sha256:" + "1" * 64,
+            metric_digests={"mae": "sha256:" + "4" * 64},
+        )
+        legacy = benchmark()
+
+        self.assertEqual(base.test_set_id, new_transform.test_set_id)
+        self.assertEqual(base.test_set_id, new_metric.test_set_id)
+        self.assertNotEqual(base.benchmark_id, new_transform.benchmark_id)
+        self.assertNotEqual(base.benchmark_id, new_metric.benchmark_id)
+        self.assertNotEqual(base.benchmark_id, legacy.benchmark_id)
+        # Same inputs -> same ids; digests are persisted and reloaded.
+        self.assertEqual(base.benchmark_id, benchmark(
+            transform_digest="sha256:" + "1" * 64,
+            metric_digests={"mae": "sha256:" + "2" * 64},
+        ).benchmark_id)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = base.save(Path(tmp) / "bench.json")
+            loaded = BenchmarkSpec.load(path)
+            self.assertEqual(loaded.transform_digest, base.transform_digest)
+            self.assertEqual(dict(loaded.metric_digests), dict(base.metric_digests))
+            self.assertEqual(loaded.benchmark_id, base.benchmark_id)
+
+    def test_partial_or_mismatched_source_digests_are_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            benchmark(metric_digests={"mae": "sha256:" + "2" * 64})
+        with self.assertRaises(ValueError):
+            benchmark(
+                transform_digest="sha256:" + "1" * 64,
+                metric_digests={"other": "sha256:" + "2" * 64},
+            )
+        with self.assertRaises(ValueError):
+            benchmark(
+                transform_digest="sha256:" + "1" * 64,
+                metric_digests={"mae": ""},
+            )
+
     def test_save_load_and_tamper_detection(self) -> None:
         spec = benchmark()
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,6 +113,16 @@ class BenchmarkIdentityTests(unittest.TestCase):
             path.write_text(json.dumps(payload), encoding="utf-8")
             with self.assertRaises(ValueError):
                 BenchmarkSpec.load(path)
+
+            # Legacy manifests (no digest fields) keep their original id shape.
+            legacy = benchmark()
+            legacy_path = legacy.save(Path(tmp) / "legacy.json")
+            legacy_payload = json.loads(legacy_path.read_text(encoding="utf-8"))
+            self.assertNotIn("transform_digest", legacy_payload)
+            self.assertNotIn("metric_digests", legacy_payload)
+            self.assertEqual(
+                BenchmarkSpec.load(legacy_path).benchmark_id, legacy.benchmark_id
+            )
 
     def test_comparison_warns_across_benchmarks(self) -> None:
         def record(eval_id: str, benchmark_id: str) -> EvalRecord:

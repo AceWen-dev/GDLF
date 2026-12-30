@@ -169,6 +169,7 @@ core/                     # layer 2: project source
     mae.py
   task.py                # composition root only
   runtime.py             # policy/runner/sweep result helper
+  source_digest.py       # implementation source hashes for benchmark_id
   tensorboard.py         # optional TensorBoard mirror callback
   commands/
     train.py             # thin entry: train + eval
@@ -245,8 +246,8 @@ If you rename `core`, update:
 | model | `core/models/<name>.py` | `models/build.py`, `ModelConfig.validate` |
 | loss | `core/losses/<name>.py` | `losses/build.py`, `LossConfig.validate` |
 | optimizer / scheduler | `core/optimizers/<name>.py`, `core/schedulers/<name>.py` | matching `build.py` + config |
-| metric | `core/metrics/<name>.py` | `metrics/build.py` + `metrics` list |
-| benchmark manifest | `input/benchmarks/` | create via `core/tools/benchmark.py` |
+| metric | `core/metrics/<name>.py` | `metrics/build.py` + `metrics` list; source hash enters `benchmark_id` — re-freeze benchmark after code changes |
+| benchmark manifest | `input/benchmarks/` | create via `core/tools/benchmark.py`; pins test membership, protocol versions and evaluator source digests |
 | experiment config | `input/configs/experiments/<NNNN>-<experiment>/<variant>.yaml` | `core/tools/configs.py list --check`; the experiment must be registered and the directory prefixed with its id |
 | experiment registry | `input/experiments.yaml` | append-only ids; `core/tools/experiments.py add` / `backfill` |
 | generic maintenance utility (provided by template) | `core/tools/` | keep generic; do not dump project scripts |
@@ -366,7 +367,10 @@ Replace or extend these component packages:
    - `data.seed` controls dataset content; the top-level `seed` controls the run.
      Do not use the run seed for the test membership.
    - `data/benchmark.py` freezes `test membership + labels + eval transform +
-     metric protocol` into a benchmark id; the config pins benchmark versions.
+     metric protocol + transform/metric source digests` into a benchmark id;
+     the config pins benchmark versions, `core/source_digest.py` pins the
+     implementation files (and project-local imports) so code edits without a
+     version bump still change the id.
    - Batch is a `Mapping[str, Any]`; collate/batching belongs in `data/loaders.py`.
    - Data is an ablation axis: `data.name`, `data.version`, `data.split`,
      `data.split_version`, `data.train_transform`, `data.eval_transform` are
@@ -448,10 +452,14 @@ provenance), and the `DataSpec` content hash (`data_digests`) in the run
 manifest; never re-split at runtime and never overwrite a previous split or
 dataset version. Old runs stay valid.
 
-Benchmark rule: **the test set + eval transform + metric protocol are frozen
-together.** If any of them changes, create a new benchmark manifest/version;
-never edit an old one in place. Results are comparable only within the same
-`benchmark_id`; `dlef compare` / `report` warn across benchmarks.
+Benchmark rule: **the test set + eval transform + metric protocol + evaluator
+source hashes are frozen together.** If any of them changes, create a new
+benchmark manifest/version; never edit an old one in place. `make check` and
+`make audit` compare the frozen manifest's `transform_digest` /
+`metric_digests` with current source, and `eval.py` rejects the old manifest;
+re-freeze with `core/tools/benchmark.py create` (a new benchmark file). Results
+are comparable only within the same `benchmark_id`; `dlef compare` / `report`
+warn across benchmarks.
 
 To add a variant:
 

@@ -473,3 +473,4 @@ Markdown; there is no web UI.
 - `docs/adr/0013-experiment-ids.md` — append-only numeric experiment ids ("experiment 3").
 - `docs/adr/0014-data-identity-and-card-verification.md` — hashed data identity and fail-fast dataset card verification.
 - `docs/adr/0015-split-versions-and-dataset-tool.md` — content-addressed split versions and dataset version tooling.
+- `docs/adr/0016-benchmark-source-digests.md` — evaluator source hashes inside `benchmark_id`.

@@ -43,11 +43,14 @@ from core.tools._bootstrap import ensure_core  # noqa: E402
 
 ensure_core()
 
+from dlef.benchmark import BenchmarkSpec  # noqa: E402
 from dlef.config import ConfigError, load_config  # noqa: E402
 from core.config import ProjectConfig  # noqa: E402
 from core.data import cards as data_cards, make_loader  # noqa: E402
+from core.data.build import transform_source_digest  # noqa: E402
 from core.data.paths import data_root, split_version_path  # noqa: E402
 from core.data.splits import load_split_manifest, load_split_version  # noqa: E402
+from core.metrics.build import metric_source_digests  # noqa: E402
 
 ROLES = ("train", "val", "test")
 
@@ -264,6 +267,60 @@ def _audit_cards(
         errors.append(f"weights card hash mismatch: {init} changed since the card was written")
 
 
+def _audit_benchmark_sources(
+    config: ProjectConfig,
+    brief: dict[str, Any],
+    errors: list[str],
+    warnings: list[str],
+    input_root: Path | None = None,
+) -> None:
+    """The frozen benchmark must match the current evaluator source hashes."""
+
+    benchmark = brief.get("benchmark", {}) if isinstance(brief, dict) else {}
+    if not isinstance(benchmark, dict):
+        return
+    name = str(benchmark.get("name", "") or "")
+    if _is_placeholder(name):
+        return
+    path = _input_dir(input_root) / "benchmarks" / f"{name}.json"
+    if not path.is_file():
+        warnings.append(f"benchmark manifest not found: {path}; skipped source check")
+        return
+    try:
+        spec = BenchmarkSpec.load(path)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        errors.append(f"benchmark: cannot load {path}: {exc}")
+        return
+    if not spec.transform_digest or not spec.metric_digests:
+        errors.append(
+            f"benchmark {spec.name!r} has no source digests; re-freeze it with "
+            "core/tools/benchmark.py create (new benchmark file)"
+        )
+        return
+    try:
+        current_transform = transform_source_digest(config.data.eval_transform)
+        current_metrics = metric_source_digests(config.metrics)
+    except ValueError as exc:
+        errors.append(f"benchmark source digest failed: {exc}")
+        return
+    if spec.transform_digest != current_transform:
+        errors.append(
+            f"benchmark eval transform source changed for {spec.name!r} "
+            f"({spec.transform_digest[:19]}... -> {current_transform[:19]}...); "
+            "create a new benchmark manifest"
+        )
+    if dict(spec.metric_digests) != current_metrics:
+        changed = sorted(
+            name
+            for name in set(spec.metric_digests) | set(current_metrics)
+            if spec.metric_digests.get(name) != current_metrics.get(name)
+        )
+        errors.append(
+            f"benchmark metric source changed for {changed}; "
+            "create a new benchmark manifest"
+        )
+
+
 def _audit_run_data_versions(
     runs_root: Path,
     errors: list[str],
@@ -429,6 +486,7 @@ def main() -> int:
     # Provenance cards first: cheap checks that fail fast before any data
     # iteration, so a missing card is never buried under batch statistics.
     _audit_cards(config, errors, warnings)
+    _audit_benchmark_sources(config, brief, errors, warnings)
     _audit_run_data_versions(Path(args.runs), errors, warnings)
     _audit_run_split_versions(Path(args.runs), errors, warnings)
 

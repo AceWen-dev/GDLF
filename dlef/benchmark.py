@@ -7,11 +7,14 @@ two identities:
   accounting; changing labels, the evaluation transform or the metric does not
   change it.
 - ``benchmark_id``: ``test_set_id`` + label version + eval transform + metric
-  spec + aggregation + evaluator version. Used for comparison; any of these
-  changing creates a new benchmark.
+  spec + aggregation + evaluator version, plus optional content digests of the
+  eval transform / metric implementations (``transform_digest`` /
+  ``metric_digests``). Used for comparison; any of these changing creates a new
+  benchmark.
 
 The core only owns the identity contract. Building membership, checking
-duplicates/leakage and sealing labels belong to the data layer.
+duplicates/leakage, sealing labels and hashing implementation source belong to
+the data layer.
 """
 
 from __future__ import annotations
@@ -69,6 +72,10 @@ class BenchmarkSpec:
     aggregation: str = "mean"
     thresholds: Mapping[str, Any] = field(default_factory=dict)
     evaluator_version: str = ""
+    # Optional implementation content digests (eval transform / each metric).
+    # Legacy manifests leave both empty; when present they are part of the id.
+    transform_digest: str = ""
+    metric_digests: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -85,6 +92,20 @@ class BenchmarkSpec:
         for name, version in self.metrics.items():
             if not str(name).strip() or not str(version).strip():
                 raise ValueError("benchmark.metrics keys/values must not be empty")
+        if self.transform_digest or self.metric_digests:
+            if not str(self.transform_digest).strip():
+                raise ValueError(
+                    "benchmark.transform_digest must be set when metric_digests are given"
+                )
+            if set(self.metric_digests) != set(self.metrics):
+                raise ValueError(
+                    "benchmark.metric_digests keys must match benchmark.metrics keys"
+                )
+            for name, digest in self.metric_digests.items():
+                if not str(digest).strip():
+                    raise ValueError(
+                        f"benchmark.metric_digests[{name!r}] must not be empty"
+                    )
 
     @property
     def test_set_id(self) -> str:
@@ -96,20 +117,24 @@ class BenchmarkSpec:
 
     @property
     def benchmark_id(self) -> str:
-        return canonical_digest(
-            {
-                "test_set_id": self.test_set_id,
-                "label_version": self.label_version,
-                "transform": self.transform,
-                "metrics": dict(self.metrics),
-                "aggregation": self.aggregation,
-                "thresholds": dict(self.thresholds),
-                "evaluator_version": self.evaluator_version,
-            }
-        )
+        payload: dict[str, Any] = {
+            "test_set_id": self.test_set_id,
+            "label_version": self.label_version,
+            "transform": self.transform,
+            "metrics": dict(self.metrics),
+            "aggregation": self.aggregation,
+            "thresholds": dict(self.thresholds),
+            "evaluator_version": self.evaluator_version,
+        }
+        # Keep legacy ids (no implementation digests) stable; new manifests pin
+        # the evaluator source and therefore get a new id when the code changes.
+        if self.transform_digest or self.metric_digests:
+            payload["transform_digest"] = self.transform_digest
+            payload["metric_digests"] = dict(self.metric_digests)
+        return canonical_digest(payload)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "name": self.name,
             "dataset": self.dataset,
             "dataset_version": self.dataset_version,
@@ -124,6 +149,10 @@ class BenchmarkSpec:
             "evaluator_version": self.evaluator_version,
             "benchmark_id": self.benchmark_id,
         }
+        if self.transform_digest or self.metric_digests:
+            payload["transform_digest"] = self.transform_digest
+            payload["metric_digests"] = dict(self.metric_digests)
+        return payload
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "BenchmarkSpec":
@@ -139,6 +168,11 @@ class BenchmarkSpec:
             aggregation=str(payload.get("aggregation", "mean")),
             thresholds=dict(payload.get("thresholds", {})),
             evaluator_version=str(payload.get("evaluator_version", "")),
+            transform_digest=str(payload.get("transform_digest", "")),
+            metric_digests={
+                str(key): str(value)
+                for key, value in (payload.get("metric_digests") or {}).items()
+            },
         )
 
     def save(self, path: str | Path) -> Path:
