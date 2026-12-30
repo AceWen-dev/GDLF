@@ -40,16 +40,6 @@ pip install -e .
 
 # 4. 指定数据根目录
 export DLEF_DATA_ROOT=<DATA_ROOT>
-请先按 AGENTS.md 阅读 STATE.md、core/models/v11.py、core/config.py、core/data/datasets/v11_frames.py 与 Stage 0 报告（output/reports/paper_stage0_diag/summary.md）。
-
-任务目标：在 DA-V2 β-only 基座上实现论文的核心架构创新 PED-Net（Physics–Extent Disentangled Network），核心思想是将单一缩放因子 β 解耦为全局相机-深度刻度 β_cam 与局部病灶跨度紧密度 ρ_ext，推理期仅需检测框（Box-Only），无需分割模型。
-
-【架构与配置实现要求】
-在 core/config.py（ModelConfig + validate）与 core/models/v11.py 中新增受控开关（默认关闭，确保旧模型 state_dict 与前向位级一致）：
-- model.ped_disentangle: bool = False
-- model.rho_min: float = 0.35
-- model.rho_max: float = 1.25
-- loss.ext_distill_weight: float = 0.0   # 仅在训练期有伪掩码时对 ρ_ext 施加弱监督
 
 # 5. 验证模板
 make test
